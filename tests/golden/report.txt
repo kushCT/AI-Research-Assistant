@@ -1,0 +1,9 @@
+Ingested 4 documents, 12 pages.
+  01_text_manual.pdf: 1 pages
+  02_two_column_paper.pdf: 1 pages
+  03_report_front_matter.pdf: 9 pages
+  04_scanned_image_only.pdf: 1 pages
+Warning: 1 pages have no text (scanned images need OCR; blank pages are harmless):
+  04_scanned_image_only.pdf page 1
+Skipped duplicates (same content):
+  05_duplicate_manual_copy.pdf = 01_text_manual.pdf

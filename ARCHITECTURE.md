@@ -1,0 +1,87 @@
+# Architecture
+
+## Goal
+Ask questions about a pile of PDFs; get answers where every fact carries a source
+(file, page, exact quote) that code has verified.
+
+## Guiding principle: code decides, the LLM synthesizes
+Everything that *can* be deterministic is code: reading PDFs, splitting text,
+searching, deciding whether the documents cover a question, verifying citations,
+caching. The LLM is used for one thing: writing an answer from passages code gave it,
+in a structured format code can check. Unverifiable output is rejected, not shown.
+
+## Pipeline (target)
+```
+PDFs ─► [1 extract pages] ─► [2 chunk] ─► [3 search index]
+                                                │
+question ─────────────────────────────► [3 retrieve top passages]
+                                                │
+                                   [6 coverage gate: covered? ── no ─► "not in documents"]
+                                                │ yes
+                                   [4 LLM: answer as structured claims + quotes]
+                                                │
+                                   [5 verify: every quote verbatim on its page] ─► answer + sources
+```
+Numbers are feature numbers (see TODO.md). Built so far: **1**.
+
+## Modules
+Feature 1's modules, their responsibilities and the reasoning behind them are described in
+its low-level design: [docs/lld/feature-1-pdf-to-pages.md](docs/lld/feature-1-pdf-to-pages.md)
+(§3–§4), with implementation detail in [LLD_TECHNICAL_NOTES.md](docs/lld/LLD_TECHNICAL_NOTES.md).
+In short: `ingest.py` runs the pipeline and the CLI; `source_files.py`, `extractor.py`,
+`pypdf_backend.py` (the only module importing pypdf) and `corpus_writer.py` do one step each;
+`models.py`, `errors.py` and `text_normalization.py` depend on nothing, so every later module
+(search, LLM client) can use them without pulling in pypdf.
+
+## Decisions
+These are project-wide decisions, numbered D1–D8. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 …); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+
+### D1. Page is the unit of citation (Feature 1)
+The brief requires "document and page". Page boundaries exist only at extraction
+time; if lost there, no later step can recover them. So every piece of text carries
+its page from the start.
+
+### D2. Two page numbers: `page_number` and `page_label`
+`page_number` = physical position (1-based), always present, used for identity.
+`page_label` = number printed on the page ("iv", "37"), read from the PDF's
+page-label table, falling back to the physical number. Citations will show both,
+because humans look for the printed number.
+
+### D3. `doc_id` = SHA-256 of file bytes
+Content-addressed identity: renaming doesn't change it, editing does, duplicates
+are detectable. Deterministic. Cost: hashing reads the whole file (fast; ms per MB).
+`ingest.py` hashes each file *before* parsing, so a duplicate costs one hash instead of
+a full extraction. *(Superseded by LLD D-2, 2026-12-09: the file was first hashed twice so a
+caller could never pass in a wrong `doc_id`; it is now hashed once through
+`SourceFile.from_path`, which keeps that guarantee.)*
+
+### D4. Keep empty pages
+A page with no extractable text is stored with `text == ""` and reported, not dropped:
+numbering stays complete and scanned pages are visible instead of silently missing.
+
+### D5. Deterministic normalization
+NFKC Unicode normalization + whitespace cleanup. Same bytes in → same text out.
+No de-hyphenation or header/footer removal yet (heuristics; revisit if they hurt search).
+
+### D6. JSON Lines storage, full rebuild each run
+`data/documents.jsonl`, `data/pages.jsonl`: inspectable with `head`/`grep`, diffable,
+keys sorted so identical input gives byte-identical output. Each ingest rebuilds from
+scratch: simple and leaves no stale state. Revisit (SQLite, incremental) when the
+pile gets large.
+
+### D7. Failures are isolated
+A bad file is reported and skipped; a bad page becomes an empty page. One corrupt
+PDF must not stop the other 49.
+
+Errors cross module boundaries as our own types: `pypdf_backend.py` translates pypdf's
+exceptions into `PdfExtractionError` (`raise ... from e` keeps the original for debugging),
+so pypdf's error types never leak out. Specific exceptions are caught where the handler
+states a diagnosis ("not a readable PDF"); a broad `except Exception` is used only per
+page, where no diagnosis is claimed and the failure modes can't be listed.
+
+### D8. pypdf as the PDF library
+Pure Python, permissive (BSD) license. Rejected for now: PyMuPDF (AGPL license),
+pdfplumber (slower, tables not needed yet), docling/unstructured (heavy ML layout
+models). OCR (Tesseract) only if real PDFs turn out to be scans. Swapping libraries
+means writing a new `PdfBackend`; only `pypdf_backend.py` and the wiring in `main` change.

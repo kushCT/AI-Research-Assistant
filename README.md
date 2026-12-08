@@ -1,0 +1,75 @@
+# AI Research Assistant
+
+Ask questions about a pile of PDFs in plain English and get answers where every fact
+carries a verifiable source: **document, page and exact quote**.
+
+The design rule is *code decides, the LLM synthesizes*. Everything that can be
+deterministic (reading PDFs, searching, deciding whether the documents cover a question,
+verifying quotes, caching) is ordinary code. The LLM only writes an answer from passages
+the code gave it, and that answer is checked by code before it is shown.
+
+This is also a learning project: it is built one feature at a time, with each design
+decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature designs.
+
+## Status
+
+| # | Feature | Status |
+|---|---|---|
+| 1 | PDF → pages (extraction, normalization, content-addressed ids) | Working; restructure phase 1 of 3 done ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
+| 2 | Chunking | Planned |
+| 3 | Keyword retrieval (BM25) | Planned |
+| 4 | Answer generation (OpenAI) | Planned |
+| 5 | Answer verification | Planned |
+| 6 | Coverage gate | Planned |
+| 7 | Evaluation harness | Planned |
+| 8 | Semantic + hybrid search | Planned |
+| 9 | Answer cache | Planned |
+
+The full roadmap and known limitations are in [TODO.md](TODO.md).
+
+## Getting started
+
+Requires Python 3.11 or newer.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m pytest -q
+```
+
+## Usage
+
+Feature 1 turns a folder of PDFs into one record per physical page:
+
+```bash
+.venv/bin/python -m research_assistant.ingest pdfs/            # writes data/
+.venv/bin/python -m research_assistant.ingest pdfs/ --out out/
+```
+
+It writes `documents.jsonl` (one line per PDF) and `pages.jsonl` (one line per page) and
+prints a report of ingested documents, duplicates, failures and pages with no text.
+Identical input always produces byte-identical output. Exit codes: `0` output written,
+`1` no readable PDFs (existing output is kept), `2` input folder not found.
+
+A page record looks like this (text shortened):
+
+```json
+{"doc_id": "f7a732e9…", "file_name": "03_report_front_matter.pdf", "page_label": "1", "page_number": 4, "text": "Executive summary\n…"}
+```
+
+`page_number` is the physical position in the file; `page_label` is the number printed on
+the page. `doc_id` is the SHA-256 of the file's bytes. The PDFs in [pdfs/](pdfs/) are a
+small synthetic test set (front-matter page labels, two columns, a scanned page, a
+duplicate).
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
+- [docs/lld/](docs/lld/): low-level design of Feature 1 and its technical notes
+- [API.md](API.md): module and CLI contracts
+- [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
+- [TODO.md](TODO.md): roadmap, limitations and ideas
+
+## License
+
+[MIT](LICENSE)

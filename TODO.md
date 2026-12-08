@@ -1,0 +1,83 @@
+# TODO
+
+## Features
+| # | Feature | Concept | Needs LLM API | Status |
+|---|---|---|---|---|
+| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Phase 1 approved; Phases 2–3 approved, not implemented** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
+| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Pending |
+| 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
+| 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
+| 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
+| 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
+| 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
+| 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
+| 9 | Answer cache | Deterministic replay | No | Pending |
+
+## Tables (not scheduled; decide Fix 2 when designing Feature 2)
+Problem: PDFs have no table concept. Extraction keeps rows on lines but loses columns
+(`Total 2.0 2.4 2.5 2.9`). A wrong-column answer ("Q2 = 2.5") can still pass quote
+verification, because the number exists on the page.
+Found 2026-12-09: pypdf `extraction_mode="layout"` recovers columns as spaces, but
+`normalize_text` collapses runs of spaces and destroys them again.
+- **Fix 1, extraction:** detect tables (pdfplumber, deterministic) into separate `Table`
+  records (`doc_id`, `page_number`, rows of cells). `Page.text` stays unchanged.
+- **Fix 2, chunking:** render each row self-describing, e.g.
+  `Total: Q1 2025 = 2.0 | Q2 2025 = 2.4 | …`, so a chunk boundary can never separate a
+  value from its column header. **Must be considered in the Feature 2 design.**
+- **Fix 3, verification:** require quotes that pair header and value (`Q2 2025 = 2.4`),
+  not a bare number. Rendered rows aren't verbatim page text, so verify against the
+  `Table` cells, not `Page.text`.
+- **Fix 4, strictest:** the LLM returns which cell (`table`, `row`, `column`); code reads
+  the value and inserts it. The model never writes the number.
+- **Fix 5, ambiguity:** if several tables match (e.g. Forecast vs Actual) or no row fits,
+  show the candidates; don't pick one silently.
+- Open: do the real PDFs contain tables, simple or wide? Measure with table questions in
+  Feature 7 before building Fixes 1, 4, 5.
+
+## Headings (not scheduled; decide in the Feature 2 design)
+Problem: PDFs have no heading concept, only larger/bolder text. `extract_text()` drops
+font info, so headings are plain lines. A chunk from the middle of a long section (or
+from the next page) loses the heading that says what it is about.
+Found 2026-12-09: no sample PDF has bookmarks (`reader.outline` empty). Font size
+separates roles cleanly on `01` p.1 (via pypdf `visitor_text`): 21.0 bold = title,
+13.0 bold = section headings, 9.5 = body, 8.0 = footer.
+- **Detection (deterministic):** A. bookmarks when present (author-written, page-level);
+  else B. font size/weight relative to the document's body size (most common size by
+  characters; compute per document, never hard-code); C. numbering patterns
+  (`1.`, `2.3`, `Chapter 4`) only as a supporting signal. No LLM (Decision 9).
+- **Storage:** separate `Heading(doc_id, page_number, level, text)` records; `Page.text`
+  stays unchanged.
+- **Chunking:** split at section boundaries where possible; prefix each chunk with its
+  heading path, e.g. `[Field Manual > 1. Before the visit]`. The prefix is context
+  for search and the LLM, not quotable: Feature 5 still verifies against `Page.text`.
+- **Citations:** could include the section ("p. 1, §1 Before the visit").
+- **Bonus:** text smaller than body size identifies footers (helps Limitation 8).
+- Risks: bold words inside paragraphs, documents where the most common size isn't body
+  text, headings at a page bottom whose section continues on the next page.
+- Open: do the real PDFs have bookmarks?
+
+**Principle for Feature 2 (tables and headings): every chunk must carry the context
+needed to understand it on its own** (contextual chunking).
+
+## Known limitations / ideas (not scheduled)
+- Scanned PDFs: no OCR; empty pages are only reported.
+- No de-hyphenation or header/footer removal (revisit if they hurt search quality).
+- Duplicates: the file whose name sorts first is kept ("a-copy.pdf" sorts before "a.pdf").
+- Only the top level of the input folder is scanned, not subfolders.
+- Ingestion rebuilds everything each run; incremental ingest when the pile is large
+  (skip files whose `doc_id` is already in `documents.jsonl`). Measured 2026-12-08:
+  synthetic 300-page text PDF ≈ 0.4 s; real PDFs likely 5–20× slower per page.
+- No progress output during long runs.
+- Extraction errors on a page are recorded (`failed_pages`) but the report still lists
+  them with blank pages. Separate line in Feature 1 Phase 3.
+- Confirmed gap: an unencrypted PDF with a broken page tree raises an untranslated pypdf
+  error from `_PypdfDocument` (`len(reader.pages)`), crashing the run. Fix in Phase 3.
+
+## Feature 1 remaining phases (see LLD §10)
+- **Phase 2:** stream pages to temp files, atomic swap with rollback and `fsync`,
+  output-folder lock, exit code 3 for aborted runs, memory measurement,
+  `pages()` after close raises a clear error.
+- **Phase 3:** `pypdf[crypto]` for AES, translate all library errors (broken page tree,
+  missing library), 0-page PDFs fail, failed pages reported separately, accept `.PDF`,
+  "1 page" not "1 pages".
+- Before Feature 4: set `OPENAI_API_KEY` in your shell profile (never in code or chat).
