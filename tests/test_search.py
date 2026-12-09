@@ -1,11 +1,14 @@
 """BM25Index: which chunks are found, in what order, and with exactly which scores."""
 
 import math
+from pathlib import Path
 
 import pytest
 
 from research_assistant.models import Chunk
-from research_assistant.search import BM25Index
+from research_assistant.search import BM25Index, main
+
+GOLDEN = Path(__file__).resolve().parent / "golden"   # real ingest output of pdfs/
 
 
 def make_chunks(*texts: str) -> list[Chunk]:
@@ -146,3 +149,44 @@ def test_invalid_settings_are_rejected():
         BM25Index([], b=1.1)
     with pytest.raises(ValueError, match="top_k"):
         BM25Index([]).search("panel", top_k=0)
+
+
+# ---- search command ----------------------------------------------------------------------
+
+def test_cli_shows_source_points_and_matching_lines(capsys):
+    assert main([str(GOLDEN), "How many modules were inspected?"]) == 0
+    out = capsys.readouterr().out
+
+    assert "Search terms: many, modules, inspected" in out
+    assert "[1] 01_text_manual.pdf page 1 (label 1), score 4.20" in out
+    assert "modules 2.37 + inspected 1.83" in out     # most points first
+    assert "  | Modules inspected 32\n" in out
+    assert "System capacity" not in out               # a line without any search term
+    assert "[2] 03_report_front_matter.pdf page 5 (label 2)" in out
+
+
+def test_cli_top_k_limits_the_hits(capsys):
+    assert main([str(GOLDEN), "document", "--top-k", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "[1]" in out and "[2]" not in out
+
+
+@pytest.mark.parametrize("question, message", [
+    ("How is it?", "The question has no searchable words."),
+    ("What is the warranty period?", "Search terms: warranty, period\nNo matching chunks."),
+])
+def test_cli_says_why_nothing_was_found(capsys, question, message):
+    assert main([str(GOLDEN), question]) == 0   # the search worked; it found nothing
+    assert capsys.readouterr().out.strip() == message
+
+
+def test_cli_unreadable_corpus_exits_1(tmp_path, capsys):
+    assert main([str(tmp_path), "panel"]) == 1
+    assert "Run ingest first" in capsys.readouterr().err
+
+
+def test_cli_invalid_top_k_is_a_usage_error(capsys):
+    with pytest.raises(SystemExit) as info:
+        main([str(GOLDEN), "panel", "--top-k", "0"])
+    assert info.value.code == 2
+    assert "--top-k must be at least 1" in capsys.readouterr().err

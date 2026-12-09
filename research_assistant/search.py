@@ -9,13 +9,21 @@ How a chunk is scored: for each question term it contains, add
 - idf:   terms found in few chunks are worth more.
 - count: occurrences in the chunk. Repeats add less and less; k1 sets how quickly.
 - b:     how strongly chunks longer than average are penalised (0 = not at all).
+
+To try it:
+    python -m research_assistant.search data/ "How many modules were inspected?"
 """
 
+import argparse
 import math
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
+from research_assistant.chunking import chunk_corpus
+from research_assistant.corpus import CorpusError, load_corpus
 from research_assistant.models import Chunk
 from research_assistant.tokenization import tokenize
 
@@ -100,3 +108,49 @@ class BM25Index:
         relative_length = self._lengths[position] / self._average_length
         damping = self._k1 * (1 - self._b + self._b * relative_length)
         return self._idf(term) * count * (self._k1 + 1) / (count + damping)
+
+
+# ---- search command --------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Find the chunks that best match a question.")
+    parser.add_argument("data", type=Path, help="folder with documents.jsonl and pages.jsonl")
+    parser.add_argument("question", help="the question, in quotes")
+    parser.add_argument("--top-k", type=int, default=DEFAULT_TOP_K, help="most chunks to show")
+    args = parser.parse_args(argv)
+    if args.top_k < 1:
+        parser.error("--top-k must be at least 1")   # exits with code 2
+
+    try:
+        corpus = load_corpus(args.data)
+    except CorpusError as e:
+        print(e, file=sys.stderr)
+        return 1
+
+    terms = list(dict.fromkeys(tokenize(args.question)))   # distinct, in question order
+    if not terms:
+        print("The question has no searchable words.")
+        return 0
+    print(f"Search terms: {', '.join(terms)}")
+    index = BM25Index(chunk_corpus(corpus.pages))
+    hits = index.search(args.question, args.top_k)
+    if not hits:
+        print("No matching chunks.")
+    for rank, hit in enumerate(hits, start=1):
+        print(_describe_hit(rank, hit, index.explain(args.question, hit.chunk)))
+    return 0
+
+
+def _describe_hit(rank: int, hit: SearchHit, points: dict[str, float]) -> str:
+    """Source, score, points per term (most first), and the lines containing a search term."""
+    chunk = hit.chunk
+    by_points = sorted(points.items(), key=lambda item: -item[1])
+    lines = [f"\n[{rank}] {chunk.file_name} page {chunk.page_number} (label {chunk.page_label}), "
+             f"score {hit.score:.2f}",
+             "  " + " + ".join(f"{term} {score:.2f}" for term, score in by_points)]
+    lines += [f"  | {line}" for line in chunk.text.split("\n") if not points.keys().isdisjoint(tokenize(line))]
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
