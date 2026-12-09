@@ -102,7 +102,31 @@ if it raises, nothing is kept. `@contextmanager` turns a generator into this: co
 `pages()` yields one page at a time, so a caller can process a 300-page PDF without
 holding all pages. A generator's resources must stay open while it is consumed, which is
 why pages are read inside the `with extractor.open(...)` block. Laziness only helps
-end-to-end: Phase 1's writer still buffers everything (Phase 2 streams to disk).
+end-to-end: the writer still buffers every page until the run ends. Streaming it to disk
+was designed but deferred (see "Solve the problems you have").
+
+### Publishing a file safely: write a temp file, then rename (Phase 2)
+`open(path, "w")` empties the file the moment it opens, so a crash during the write
+leaves neither the old file nor the new one (bug 3). Instead: write the complete new
+content to a temp file **in the same folder**, then `os.replace(temp, path)`. A rename
+only changes which file the name points to, and within one filesystem the OS does it in
+one step: readers see the whole old file or the whole new one. `/tmp` may be another
+filesystem, where a "rename" becomes copy + delete and is no longer atomic. Clean up the
+temp file in `finally`, which also runs on Ctrl-C (but not on `kill -9`, so use a fixed
+name the next run overwrites).
+Atomic per file is not atomic per pair: two renames are two steps. A crash between them
+mixes new and old, and the first rename can't be undone. A test pins that limitation, so
+it is documented rather than assumed away.
+
+### Solve the problems you have (Phase 2 re-evaluation)
+The first Phase 2 plan had streaming, file-handle reading, truncation rollback, `fsync`,
+a lock, a new exit code and memory benchmarks. Checking each against the code: one
+real bug (bug 3), already-working rollback (buffering one document), and the rest solving
+problems we haven't measured (memory) or don't have (concurrent runs, power cuts on
+rebuildable output). Hidden cost: file-handle reading would have *created* a new bug
+("pages after close") that needed its own guard. Ask of every safeguard: what problem does
+it solve, do we have it, what happens without it, what's simpler, and what would make us
+need it (the trigger). Write the trigger down when deferring.
 
 ### Result objects instead of exceptions or booleans
 `run()` returns `Ingested | Duplicate | Failed` per file. Each carries exactly the data
@@ -120,3 +144,16 @@ A 300-page PDF is ~800,000 characters ≈ 200,000 tokens (≈ 4 chars/token for 
 A pile of such documents is millions of tokens: too large, too costly and too noisy to
 send to an LLM with every question. Extraction scales fine (page by page); the reason
 chunking and retrieval (Features 2–3) exist is to pick the few relevant pages.
+
+## Looking ahead: keyword vs semantic search (Features 3 and 8)
+**Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
+exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs
+"cleaned") and to small common words ("was").
+**Semantic search** turns each chunk into an *embedding*, a list of ~1,500 numbers where
+similar meaning points in a similar direction, and ranks by cosine similarity. Finds
+paraphrases; weak on exact values ("Q2 2025" sits close to "Q3 2025").
+**Hybrid** runs both and merges the rankings (e.g. Reciprocal Rank Fusion).
+Neither resolves genuine ambiguity (a Forecast and an Actuals table both match): that is
+decided by code, by showing the candidates, and helped by chunks that carry their heading.
+Order in the roadmap: chunks first (F2), BM25 (F3), evaluation (F7), then embeddings (F8),
+so their benefit is measured, not assumed.

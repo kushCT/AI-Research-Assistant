@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Feature 1, Phase 1).
+Contracts between modules and for the command line, as implemented (Feature 1, Phases 1–2).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.models`)
@@ -57,8 +57,13 @@ table falls back to `1, 2, 3…`.
 - `CorpusSink` (Protocol): `document(doc)` → context manager yielding a `PageWriter`
   (`add(page)`). The document is committed only if the block finishes without an exception.
 - `JsonlCorpusWriter(out_dir)`: context manager. On a clean exit with at least one committed
-  document, writes `documents.jsonl` and `pages.jsonl` (sorted keys, UTF-8). Otherwise writes
-  nothing, so existing output stays. *Phase 1 buffers in memory; streaming is Phase 2.*
+  document, publishes `documents.jsonl` and `pages.jsonl` (sorted keys, UTF-8): both are
+  written to hidden `.tmp` files in `out_dir` first, then each is moved into place with
+  `os.replace`. Otherwise writes nothing, so existing output stays. If writing fails, the old
+  files are left unchanged and the temp files are deleted. Committed records are held in
+  memory until the end.
+  **Limitation:** each file is replaced atomically, but the pair is not. A failure between the
+  two replacements leaves a new `pages.jsonl` next to the old `documents.jsonl`; re-run ingest.
 
 ## `research_assistant.ingest`
 - `IngestPipeline(extractor, sink).run(paths) -> Iterator[FileOutcome]`: one outcome per file,
@@ -78,6 +83,9 @@ python -m research_assistant.ingest <folder> [--out data]
 | 0 | At least one document ingested; files written |
 | 1 | No readable PDFs; nothing written (existing output kept) |
 | 2 | Folder doesn't exist |
+
+An unexpected error (a bug, a full disk) is not caught: Python prints the traceback and exits
+with 1, the same code as "no readable PDFs". Existing output is kept.
 
 **Output files** (JSON Lines, one record per line, keys sorted, rebuilt each run):
 `<out>/documents.jsonl`, `<out>/pages.jsonl`

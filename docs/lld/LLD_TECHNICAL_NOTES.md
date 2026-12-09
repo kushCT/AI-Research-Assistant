@@ -4,8 +4,9 @@ Implementation detail for [feature-1-pdf-to-pages.md](feature-1-pdf-to-pages.md)
 contracts, the exception mapping, algorithms, edge cases and test cases. The design reasoning
 lives in the main LLD and is not repeated here. If the two disagree, the main LLD wins.
 
-Every item is marked **[P1]** (implemented in Phase 1, approved), **[P2]** or **[P3]**
-(approved, not implemented). Decision IDs refer to the main LLD's §11.
+Every item is marked **[P1]** or **[P2]** (implemented and approved), **[P3]** (approved, not
+implemented) or **[deferred]** (designed, postponed until a measured need; see main LLD §8 and
+§10). Decision IDs refer to the main LLD's §11.
 
 ---
 
@@ -148,7 +149,8 @@ def main(argv: list[str] | None = None) -> int
   `DependencyError` still escapes untranslated; fixed in P3.]
 - Inside the `with` block the file is open and decrypted if needed. [P3] The page tree is loaded
   inside the translation boundary and `num_pages ≥ 1` (LLD D-3).
-- Pages must be consumed inside the `with` block. [P2] The file handle is closed when it exits.
+- Pages must be consumed inside the `with` block. [deferred: file-handle reading] The file handle
+  would be closed when it exits.
 - `iter_pages()` yields exactly `num_pages` items in physical order. It never raises for a single
   bad page (it yields `RawPage(text="", error=...)`). [P3] Exception: `MISSING_DEPENDENCY` raises.
 
@@ -162,15 +164,21 @@ blocks complete.
 
 **`IngestPipeline.run(paths)`**: a generator; nothing happens until iterated. Exactly one outcome per
 path, in order. Never raises for a per-file problem. Any other exception propagates. No file is open
-while the generator is suspended (`_ingest_one` finishes each file before the `yield`); P2 must keep
-this.
+while the generator is suspended (`_ingest_one` finishes each file before the `yield`); any future
+streaming change must keep this.
 
 **`SourceFile`**: `doc_id == file_sha256(path)` at construction. Only `from_path` constructs it; a
 test scans the package for direct calls.
 
 **`main`**: exit 0 written, 1 nothing readable (existing output kept, LLD D-4), 2 folder missing.
-[P2] 3 for any `Exception` escaping the run (LLD D-8): print a one-line error and the traceback to
-stderr. `KeyboardInterrupt` is not caught, so Ctrl-C keeps Python's default exit status.
+Exceptions escaping the run are not caught: Python prints the traceback and exits with 1.
+[deferred] 3 for any `Exception` escaping the run (LLD D-8); `KeyboardInterrupt` would still not
+be caught.
+
+**`JsonlCorpusWriter`** [P2]: on a clean exit with ≥ 1 committed document, the previous output is
+replaced in full or (if anything fails before the first `os.replace`) left byte-for-byte intact;
+no `.tmp` file remains in either case. A failure between the two replacements leaves new pages
+with old documents (LLD D-6).
 
 ## 3. Error mapping
 
@@ -207,7 +215,7 @@ the return value explicitly and raises `PASSWORD`.
 
 ## 4. Memory per stage
 
-| Stage | [P1] today | [P2] target |
+| Stage | [P1, P2] today | [deferred] streaming design |
 |---|---|---|
 | Opening a PDF | whole file (`PdfReader(path)` does `BytesIO(fh.read())`) | file handle; pypdf seeks |
 | Page iteration | one page at a time | same |
@@ -251,8 +259,8 @@ duplicates of themselves (code review, 2026-12-09). Incremental ingest would pas
 ```python
 @contextmanager
 def open(self, path):
-    with path.open("rb") as handle, self._translated(path):     # [P2] handle, not path
-        reader = PdfReader(handle)
+    with self._translated(path):
+        reader = PdfReader(path)               # path, as today; [deferred] an open file handle
         if reader.is_encrypted and reader.decrypt("") == PasswordType.NOT_DECRYPTED:
             raise PdfExtractionError(FailureReason.PASSWORD, path.name)
         num_pages = len(reader.pages)          # page tree loaded inside the boundary
@@ -263,28 +271,38 @@ def open(self, path):
 ```
 `_translated(path)` is a context manager applying §3.2.
 
-### 5.3 [P1] `JsonlCorpusWriter` today
-`document(doc)` yields a list-backed writer; after the block exits normally it appends the document
-and its pages to in-memory lists. `__exit__` writes both files (`json.dumps(asdict(r),
-ensure_ascii=False, sort_keys=True)` per line, UTF-8) only if there was no exception and
-`committed_documents > 0`; it creates the output folder only then.
+### 5.3 [P1] `JsonlCorpusWriter`: committing documents
+`document(doc)` yields a list-backed writer (`_PendingPages`); after the block exits normally it
+appends the document and its pages to in-memory lists. If the block raises, the pending list is
+discarded: that is the whole rollback. `__exit__` publishes (§5.4) only if there was no exception
+and `committed_documents > 0`; the output folder is created only then.
 
-### 5.4 [P2] `JsonlCorpusWriter` target
-| Step | Action |
-|---|---|
-| enter | Create the output folder if needed; it stays even if nothing is published (LLD D-11). Open `<out>/.ingest.lock` and take `fcntl.flock(fd, LOCK_EX \| LOCK_NB)`; `BlockingIOError` → abort the run with "another ingest is running", exit 3 (LLD D-7, D-12). Open `<out>/.documents.jsonl.tmp` and `<out>/.pages.jsonl.tmp` in binary write mode, overwriting leftovers. |
-| `document(doc)` enter | `offset = pages_tmp.tell()` |
-| `add(page)` | write the JSON line, UTF-8 encoded |
-| `document` normal exit | write the document line; `committed_documents += 1` |
-| `document` exit by exception | `pages_tmp.truncate(offset)`; `pages_tmp.seek(offset)`; re-raise |
-| exit, success, ≥ 1 document | `flush` + `os.fsync` both temp files; `os.replace` pages, then documents (LLD D-6); open the folder with `os.open(out, O_RDONLY)` and `os.fsync` it (LLD D-9) |
-| exit, otherwise | close and delete both temp files; existing output untouched (LLD D-4) |
-| always | release the lock (closing the descriptor releases it; the lock file stays) |
+### 5.4 [P2] `JsonlCorpusWriter._publish`
+```python
+self._out_dir.mkdir(parents=True, exist_ok=True)
+temp_documents = <out>/.documents.jsonl.tmp       # _temp_path(): fixed hidden name, same folder
+temp_pages     = <out>/.pages.jsonl.tmp
+try:
+    _write_jsonl(documents, temp_documents)        # json.dumps(asdict(r), ensure_ascii=False,
+    _write_jsonl(pages, temp_pages)                #   sort_keys=True) per line, UTF-8
+    os.replace(temp_pages, pages.jsonl)            # atomic per file, not as a pair (LLD D-6)
+    os.replace(temp_documents, documents.jsonl)
+finally:
+    temp_documents.unlink(missing_ok=True)         # also on Ctrl-C; no-op after success
+    temp_pages.unlink(missing_ok=True)
+```
+Known side effects of replacing instead of overwriting: the new files get default permissions
+(not those of the old files), and a symlinked output file is replaced by a regular file.
 
-On macOS `os.fsync` asks the OS to write its caches but doesn't force the drive's own cache
-(`F_FULLFSYNC` would). Accepted as sufficient for this tool.
+### 5.5 [deferred] Streaming writer
+Kept for when memory must be bounded (trigger in main LLD §8). Open the temp files at the start;
+`document(doc)` notes `offset = pages_tmp.tell()`; `add(page)` writes the line immediately
+(binary mode, UTF-8 encoded); a document that raises is rolled back with `truncate(offset)` +
+`seek(offset)`; the document line is written on commit. Needs file-handle reading in the backend,
+a clear error for `ExtractedDocument.pages()` after its `with` block closed, and a `tracemalloc`
+test. `fsync` (LLD D-9, withdrawn) and the `fcntl` lock (LLD D-7, deferred) are independent of it.
 
-### 5.5 Determinism
+### 5.6 Determinism
 Sorted file order, content-hash ids, pure normalization, sorted keys, single-threaded commit order.
 Output also depends on the pypdf version and Python's Unicode data version (NFKC); the Feature 9
 cache must include an extractor version in its keys.
@@ -315,10 +333,10 @@ classDiagram
 
 ## 7. Edge cases
 
-"P1" is the code today. † = verified by experiment on 2026-12-09 (the AES targets with
+"Today" is the code after Phase 2. † = verified by experiment on 2026-12-09 (the AES targets with
 `cryptography` installed); ‡ = from reading the code.
 
-| Input | P1 (today) | Target |
+| Input | Today | Target |
 |---|---|---|
 | Normal text PDF † | OK | OK |
 | Image-only page † | `""`, listed as no text | same |
@@ -338,15 +356,18 @@ classDiagram
 | `cryptography` missing, AES file | crash or empty pages | [P3] `MISSING_DEPENDENCY` |
 | Malformed page-label table ‡ | labels `1..n` | same |
 | `REPORT.PDF` ‡ | ignored | [P3] ingested |
-| Disk full while writing ‡ | files are written directly at the end, so `pages.jsonl` can be left truncated (bug 3); traceback, exit 1 | [P2] temps deleted, old output intact, exit 3 |
-| Ctrl-C or kill during extraction ‡ | nothing written (writing happens at the end) | [P2] temps deleted (Ctrl-C) or left and overwritten next run (kill); old output intact |
-| Ctrl-C or kill during the final write ‡ | partial output files (bug 3) | [P2] old output intact |
-| Two runs, same `--out` ‡ | last writer wins; files can interleave | [P2] second run refused, exit 3 (LLD D-7, D-12) |
-| Empty input folder ‡ | exit 1; output folder not created | [P2] exit 1; output folder exists with only `.ingest.lock`, no JSONL files (LLD D-11) |
+| Error while writing the temp files, e.g. disk full ‡ (tested with an unserializable page) | temps deleted, old output byte-for-byte intact; traceback, exit 1 (fixed in P2, was bug 3) | same; [deferred] exit 3 |
+| Ctrl-C or kill during extraction ‡ | nothing written (publishing happens at the end) | same |
+| Ctrl-C during the final write ‡ | temps deleted, old output intact | same |
+| Kill (`kill -9`) during the final write ‡ | old output intact; a leftover `.tmp` is overwritten by the next run | same |
+| Failure or crash between the two replacements † | new `pages.jsonl`, old `documents.jsonl` (LLD D-6) | same; Feature 2 should detect it on load |
+| Power cut shortly after a run ‡ | newest output may be lost; re-run ingest | same (LLD D-9 withdrawn) |
+| Two runs, same `--out` ‡ | they share temp names; output can be a mixture | [deferred] second run refused (LLD D-7) |
+| Empty input folder ‡ | exit 1; output folder not created | same |
 
 ## 8. Test cases
 
-**[P1] Implemented: 40 tests.**
+**[P1, P2] Implemented: 43 tests.**
 - `test_golden.py`: `pdfs/` output and report byte-identical to `tests/golden/` (captured before
   the restructure).
 - `test_text_normalization.py` (4): ligatures, whitespace, NUL, idempotence.
@@ -363,19 +384,21 @@ classDiagram
   nothing; failed file doesn't make its copy a duplicate; lazy until iterated; failed vs empty pages;
   each run starts with no kept documents; the summary rejects unknown outcome types; a bug
   propagates.
-- `test_corpus_writer.py` (4): committed documents written; a raising document dropped; nothing
-  written with 0 documents; nothing written when the run raises.
+- `test_corpus_writer.py` (7): committed documents written; a raising document dropped; nothing
+  written with 0 documents; nothing written when the run raises; [P2] a successful write leaves no
+  temp files; old output survives a failed write (fails mid-way through the pages temp file;
+  failed on the old code); failure between the two replacements leaves new pages with old
+  documents (pins the LLD D-6 limitation; if it starts failing, update the docs).
 
 Test doubles live in `tests/support.py`: `FakeBackend` (scripted pages or exceptions, records opens),
 `ListSink` (records commits and rollbacks), and helpers `extract`, `ingest`, `write_files`.
 
-**[P2] To add:** rollback truncates to the document's start; temps deleted and old output intact
-after an exception; second concurrent run refused with exit 3; folder `fsync` called after the swap;
-exit 3 on an unexpected exception; change `test_cli_empty_folder_writes_nothing` from "output folder
-doesn't exist" to "no JSONL files written" (LLD D-11); no file open while `run()` is suspended;
-calling `ExtractedDocument.pages()` after its `with` block has closed raises a clear error instead of
-"I/O operation on closed file" (code review finding 4, 2026-12-09); `tracemalloc` peak doesn't grow
-with the number of same-size documents; record the measured peak for a 300-page document here.
+**[deferred] With the work it belongs to:** rollback truncates to the document's start; no file
+open while `run()` is suspended; calling `ExtractedDocument.pages()` after its `with` block has
+closed raises a clear error instead of "I/O operation on closed file" (code review finding 4,
+2026-12-09; only reachable once PDFs are read by file handle); `tracemalloc` peak doesn't grow with
+the number of same-size documents, and the measured peak for a 300-page document (streaming);
+second concurrent run refused (lock); exit 3 on an unexpected exception.
 
 **[P3] To add:** AES-128/256 with empty password; AES-256 with a real password; broken page tree;
 missing page objects (`NO_PAGES`); `DependencyError` at open and on a page (fake backend) →
@@ -405,4 +428,5 @@ an **Observer**/event bus for progress (iterating outcomes already decouples con
 - **Protocol:** a Python interface checked by shape (the methods exist), not by inheritance.
 - **Unit of work:** a group of writes committed together or not at all; **rollback** undoes one.
 - **Atomic replace:** `os.replace` within one filesystem; readers see the old or the new file, never a mix.
-- **Advisory lock:** `fcntl.flock`; only processes that also ask for the lock are stopped by it.
+- **Advisory lock** (deferred design): `fcntl.flock`; only processes that also ask for the lock are
+  stopped by it.

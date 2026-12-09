@@ -70,6 +70,11 @@ keys sorted so identical input gives byte-identical output. Each ingest rebuilds
 scratch: simple and leaves no stale state. Revisit (SQLite, incremental) when the
 pile gets large.
 
+Both files are published through temp files and `os.replace`, so a failed run never
+damages the previous output. The two replacements are not one transaction: a crash
+between them pairs new pages with old documents (LLD D-6). Accepted because the output
+is rebuilt from the PDFs; readers (Feature 2) should check that the files agree.
+
 ### D7. Failures are isolated
 A bad file is reported and skipped; a bad page becomes an empty page. One corrupt
 PDF must not stop the other 49.

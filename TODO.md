@@ -3,7 +3,7 @@
 ## Features
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
-| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Phase 1 approved; Phases 2–3 approved, not implemented** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
+| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Phases 1–2 approved; Phase 3 approved, not implemented** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Pending |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
@@ -74,10 +74,21 @@ needed to understand it on its own** (contextual chunking).
   error from `_PypdfDocument` (`len(reader.pages)`), crashing the run. Fix in Phase 3.
 
 ## Feature 1 remaining phases (see LLD §10)
-- **Phase 2:** stream pages to temp files, atomic swap with rollback and `fsync`,
-  output-folder lock, exit code 3 for aborted runs, memory measurement,
-  `pages()` after close raises a clear error.
+- ~~**Phase 2:**~~ Done 2026-12-09, reduced scope: temp files + `os.replace`, cleanup on
+  failure. Fixed bug 3.
 - **Phase 3:** `pypdf[crypto]` for AES, translate all library errors (broken page tree,
   missing library), 0-page PDFs fail, failed pages reported separately, accept `.PDF`,
   "1 page" not "1 pages".
 - Before Feature 4: set `OPENAI_API_KEY` in your shell profile (never in code or chat).
+
+## Deferred from Phase 2 (each with the trigger that would make it necessary)
+- **Streaming writer + file-handle reading + `pages()`-after-close guard + `tracemalloc`
+  test** (LLD §8, notes §5.5). Trigger: a real ingest run that is measurably slow or uses
+  too much memory. Measure the real pile first.
+- **Output-folder lock** (LLD D-7, D-12). Trigger: ingest runs automatically or concurrently.
+- **Exit code 3 for unexpected aborts** (LLD D-8). Trigger: a script or CI step must tell
+  "tool crashed" from "no readable PDFs" (both are 1 today).
+- **Feature 2 design:** when loading `documents.jsonl` + `pages.jsonl`, check they agree
+  (every page's `doc_id` known, page counts = `num_pages`); on mismatch ask for a re-run.
+  Catches the two-file gap (LLD D-6).
+- Not doing: `fsync` (LLD D-9 withdrawn; output is rebuildable).

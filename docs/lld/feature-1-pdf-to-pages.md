@@ -1,8 +1,9 @@
 # Low-Level Design: Feature 1, PDF → pages
 
-**Status (2026-12-09).** This design is approved. Phase 1 (the restructure) is implemented
-and approved; Phases 2 and 3 are approved but not implemented. Every behaviour below
-that only exists from a later phase is marked *(Phase 2)* or *(Phase 3)*; everything else
+**Status (2026-12-09).** This design is approved. Phase 1 (the restructure) and Phase 2 (safe
+publishing, reduced in scope on 2026-12-09, see §10) are implemented and approved; Phase 3 is
+approved but not implemented. Behaviour that only exists from Phase 3 is marked *(Phase 3)*;
+behaviour designed but postponed until a measured need is marked *(deferred)*; everything else
 describes the code as it is today.
 
 Exact signatures, algorithms, the full exception mapping, edge cases and test cases are in
@@ -27,7 +28,7 @@ The first version worked on the sample PDFs, but its review found real weaknesse
 crash the whole run, memory grows with the size of the pile, output files can be left
 half-written, and failure cases could only be tested by hand-crafting broken PDFs. This design
 restructures the code so each of those problems has one clear owner, and fixes them in three
-phases (§10).
+phases (§10). Memory growth is deliberately deferred until a real pile shows it matters (§8).
 
 ## 2. Scope and requirements
 
@@ -55,10 +56,11 @@ them:
   evaluation and the project's "no guessing" principle all depend on it.
 - **Failure isolation.** One bad file never stops the run; one bad page never loses its
   document.
-- **Bounded memory** *(Phase 2)*. Memory must not grow with the number of PDFs, and no PDF is
-  loaded into memory whole.
-- **Safe output** *(Phase 2)*. An interrupted run never leaves half-written output; a document
-  that fails part-way leaves nothing behind.
+- **Safe output.** A run that fails or is interrupted never damages the previous output, and a
+  document that fails part-way leaves nothing behind. One gap is accepted: the two output files
+  are replaced one after the other, not as one transaction (LLD D-6, §8).
+- **Bounded memory** *(deferred)*. Today memory grows with the total text of the pile. Bounding
+  it by the largest document waits until a real pile is measured to need it (§8).
 - **Replaceable PDF library.** Switching away from pypdf changes one module.
 - **Testable failures.** "Page 2 raises" or "a library is missing" can be tested without
   building broken PDFs.
@@ -67,9 +69,9 @@ them:
 
 The command line is `python -m research_assistant.ingest <folder> [--out data]`. The output
 folder is relative to the current directory. Exit codes: 0 when output was written, 1 when no
-PDF was readable (existing output is kept, LLD D-4), 2 when the input folder does not exist,
-and *(Phase 2)* 3 when the run aborted for any other reason, including another run holding the
-output folder's lock (LLD D-8, D-12).
+PDF was readable (existing output is kept, LLD D-4), 2 when the input folder does not exist.
+A run that aborts for any other reason prints Python's traceback and exits with Python's default
+status, which is also 1; a separate code for that is deferred (LLD D-8).
 
 Out of scope: OCR, tables, headings, incremental ingest, parallel extraction, and storage other
 than JSONL. Section 4 notes where each would plug in.
@@ -141,8 +143,8 @@ pattern terms it is an adapter; its value is that pypdf's API and exceptions sto
 
 **`corpus_writer.py`** decides how output is saved. Its interface is a unit of work: "give me a
 writer for this document; if the block finishes, keep the document; if it raises, drop it".
-*(Phase 2)* The JSONL implementation streams to temporary files, rolls back failed documents and
-publishes at the end (§8).
+The JSONL implementation keeps committed documents in memory and publishes both files at the
+end through temporary files (§8).
 
 **`ingest.py`** runs the flow. `IngestPipeline` takes each file through hash → duplicate check →
 extract → save and returns one outcome per file: `Ingested`, `Duplicate` or `Failed`.
@@ -240,7 +242,8 @@ Two details in this flow are deliberate. The pipeline remembers a `doc_id` only 
 commits: if it remembered `c.pdf` before failing, a later identical copy of `c.pdf` would be
 skipped as a duplicate of something never ingested. And `run()` is a generator that produces one
 outcome per request and pauses between files, never while a PDF is open. So if the caller stops
-early (Ctrl-C, an exception), no file handle is left open. Phase 2 must keep that property.
+early (Ctrl-C, an exception), no file handle is left open. Any future streaming change must keep
+that property.
 
 ## 7. Error handling and failure recovery
 
@@ -259,10 +262,10 @@ PDF, empty, truncated or *(Phase 3)* a broken page list); it needs a password we
 
 **Anything else aborts the run**: a bug in our code, a full disk, an interrupt. These are not any
 file's fault, so turning them into "this PDF is broken" would be a false diagnosis. Nothing is
-published and the previous output stays in place. Today that holds for an abort during
-extraction; an abort during the final write can still leave partial files until Phase 2 makes the
-write atomic (§8). *(Phase 2)* `main` reports the error on stderr with its traceback and exits
-with code 3 (LLD D-8).
+published and the previous output stays in place, whether the abort happens during extraction
+or during the final write (§8). The exception is not caught: Python prints its traceback and
+exits with status 1. *(deferred)* A distinct exit code 3, so scripts can tell this from "no
+readable PDFs", waits until a script needs it (LLD D-8).
 
 Library errors are translated at the library boundary. pypdf has its own exception classes; if
 they reached `ingest.py`, the pipeline would depend on pypdf, and any exception we forgot would
@@ -293,53 +296,60 @@ so the report stays readable; whether to add a switch that turns them back on is
 
 ## 8. Storage and memory considerations
 
-**Today (Phase 1)** the writer collects every committed document and page in memory and writes
-both files when the run ends, only if at least one document was committed. A failed document is
-simply never added. This is the same behaviour as before the restructure, kept on purpose so
-Phase 1 changed structure only.
+**Rolling back a document.** The writer keeps the pages of the document being written in a small
+pending list. Only when the document's block finishes without an exception are they added to the
+run's committed records; if it raises, the list is discarded. Nothing has been written to disk at
+that point, so there is nothing to undo.
 
-**From Phase 2**, pages stream to disk and the output is published in one step at the end. The
-writer opens hidden temporary files next to the real ones and, for each document, remembers how
-long the pages file was before the document started. Here is the run from §6, seen from the
-writer:
+**Publishing (Phase 2).** When the run ends without an exception and at least one document was
+committed, the writer publishes both files in two stages:
 
 ```
-run starts   lock the output folder; create .pages.jsonl.tmp and .documents.jsonl.tmp
-a.pdf        note position → write p1 p2 p3 → commit: append a's document line
-c.pdf        note position → write p1 → fails → truncate the file back to the noted position
-d.pdf        note position → write p1 → commit
-run ends     fsync temp files → replace pages.jsonl, then documents.jsonl → fsync the folder
-run aborts   delete the temp files; the previous output is untouched
+1. write    .documents.jsonl.tmp and .pages.jsonl.tmp in full, next to the real files
+2. replace  os.replace(.pages.jsonl.tmp → pages.jsonl), then (.documents.jsonl.tmp → documents.jsonl)
+always      delete any temp file that is still there (after success there is none)
 ```
 
-Rolling back by truncating means nothing has to be buffered in memory to undo a document. The
-temp files live in the same folder as the targets because replacing a file within one filesystem
-(`os.replace`) is atomic: a reader sees the old file or the new one, never a mixture. The `fsync`
-calls make the result survive a power cut: the files' contents before the swap, the folder entry
-after it (LLD D-9).
+Before Phase 2 the real files were opened with `"w"`, which empties a file immediately, so a
+failure during the write (full disk, Ctrl-C) destroyed the previous output and left a half-written
+file (bug 3). Now nothing touches the real files until both temp files are complete. Each
+`os.replace` is atomic: a reader sees the whole old file or the whole new one, never a mixture.
+That holds only within one filesystem, which is why the temp files sit in the output folder and
+not in `/tmp`. The temp file names are fixed, so a file left behind by a killed process (where
+even the cleanup cannot run) is overwritten by the next run.
 
 The guarantees, stated precisely: each document is all-or-nothing; the output changes only when a
-run finishes successfully with at least one document; and an interrupted run, whether by an
-exception, Ctrl-C or a full disk, leaves the previous output intact. If the process is killed
-outright, leftover temp files are overwritten by the next run. One gap is accepted: there are two
-files, so two replacements. A crash in the microseconds between them pairs the new pages file with
-the old documents file (LLD D-6). A manifest file or SQLite transactions would close it if it
-ever matters.
+run finishes successfully with at least one document (LLD D-4); and a run that fails before the
+two replacements, whether by an exception, Ctrl-C or a full disk, leaves the previous output
+byte-for-byte intact with no temp files.
 
-Two runs writing to the same output folder would destroy each other's temp files, so *(Phase 2)*
-a run holds an exclusive lock on a hidden lock file in the output folder and a second run fails
-immediately with "another ingest is running" and exit code 3 (LLD D-7, D-12). The lock uses
-`fcntl.flock`, which works on macOS and Linux but not Windows. Because the lock lives in the output
-folder, the folder is created at the start of every run and stays even if nothing is published
-(LLD D-11).
+**The accepted gap: two files, two replacements, no transaction (LLD D-6).** Each file is replaced
+atomically; the pair is not. If the process dies between the two `os.replace` calls, or the second
+one fails, `pages.jsonl` is new while `documents.jsonl` is old, and the first replacement cannot
+be undone because the old pages file no longer exists. The window is two consecutive lines of
+code, and re-running ingest repairs it. A test reproduces this state on purpose, so the limitation
+is visible rather than assumed away. Closing it would need one output file, a manifest naming the
+current pair, or SQLite transactions. Feature 2 should check, when it loads the files, that they
+agree (every page's `doc_id` is in `documents.jsonl` and page counts match `num_pages`), and ask
+for a re-run if not.
 
-**Memory.** Today the whole pile's pages are held until the end, and pypdf reads each PDF fully
-into memory because it is given a path (verified in pypdf's source). From Phase 2, pages are
-written and released one at a time, and the backend gives pypdf an open file handle, so it reads
-only the parts it needs. What remains is pypdf's cache of the parts of the current document it has
-already parsed, released when that document closes. Peak memory is therefore bounded by the
-largest single document rather than by the number of documents. Phase 2 measures this, including
-on a 300-page file, rather than assuming it.
+**Not done, deliberately** (reviewed 2026-12-09; each waits for a concrete need):
+
+- *Durability across a power cut* (`fsync`, LLD D-9). Without it, a power cut shortly after a run
+  can lose the newest output. Not needed: `data/` can always be rebuilt from `pdfs/`.
+- *Protection against two runs at once* (a lock, LLD D-7, D-11, D-12). Two runs writing the same
+  output folder would share temp file names and could publish a mixture. Not needed while one
+  person runs ingest by hand; needed if ingest is ever automated.
+
+**Memory** *(deferred)*. The run holds the text of every committed page until it publishes, and
+pypdf reads each PDF fully into memory because it is given a path (verified in pypdf's source);
+that copy is released when the document closes. Text is about 2.7 KB per page on the synthetic 300-page test PDF,
+so a pile of 10,000 pages needs tens of MB: an estimate, not a measurement. The designed remedy,
+if a real pile needs it: stream pages to the temp file as they arrive (rolling back a failed
+document by truncating the file to where it started), open PDFs by file handle so pypdf reads
+only what it needs, and measure peak memory with `tracemalloc`. That bounds memory by the largest
+single document, at the cost of more code and new failure modes (for example, reading pages after
+the file has closed). Trigger: a real ingest run that is measurably slow or memory-hungry.
 
 ## 9. Testing strategy
 
@@ -359,9 +369,11 @@ encryption with and without a password, broken page lists, empty and truncated f
 corrupt PDF bytes first check that the bytes they replace exist, so a change in the test-PDF
 generator fails loudly instead of silently testing nothing.
 
-The writer is tested for its guarantees: rollback cuts back to exactly the right place, an
-exception publishes nothing, a second concurrent run is refused, and old output survives. Memory
-is tested by checking that ingesting more documents of the same size does not raise peak memory.
+The writer is tested for its guarantees: a failed document leaves nothing behind, an exception
+publishes nothing, a failed write leaves the old output byte-for-byte intact with no temp files,
+and a successful write leaves no temp files. One test deliberately reproduces the known gap
+(failure between the two replacements) so the limitation is pinned, not hidden. *(deferred)*
+Memory tests come with streaming, if it is ever needed.
 
 ## 10. Implementation phases
 
@@ -374,11 +386,13 @@ reason (the three reasons the code can currently produce); `SourceFile` replaced
 twice (LLD D-2); the report is built from outcomes. Output and report are byte-identical to before,
 confirmed by the golden test.
 
-**Phase 2, streaming and safe writing: approved.** Open PDFs by file handle; stream pages to temp
-files with rollback, `fsync` and the final swap; the output-folder lock; exit code 3 for aborted
-runs; memory tests and measurements. Output and report stay identical; the visible changes are that
-an interrupted run no longer damages existing output, a concurrent run is refused, aborted runs
-exit with 3, and an empty input folder leaves an empty output folder behind (LLD D-11).
+**Phase 2, safe publishing: implemented and approved 2026-12-09.** The original Phase 2 (streaming,
+file-handle reading, truncation rollback, `fsync`, a lock, exit code 3, memory benchmarks) was
+re-evaluated against the code before implementation. Most of it solved problems the project does
+not have yet, so the scope was reduced to the one real bug: publish through temp files and
+`os.replace`, delete temp files on failure, keep the existing in-memory rollback, and document the
+two-file gap. Only `corpus_writer.py` and its tests changed. Output and report are unchanged
+(golden test). The rest is *(deferred)* with a trigger each (§8, §11).
 
 **Phase 3, robustness: approved.** Add `cryptography` via `pypdf[crypto]` (LLD D-5); translate every
 library error, including missing libraries and broken page lists; treat 0-page PDFs as failed (LLD
@@ -406,17 +420,25 @@ implemented and approved on 2026-12-09.
   warning, because it contributes nothing and accepting it silently hides that. Confirmed; Phase 3.
 - **LLD D-4, keep existing output when nothing is readable** (exit 1) rather than clearing it.
   Losing yesterday's good output because today's folder was wrong is worse than output that doesn't
-  match the folder. Confirmed; current behaviour, preserved by Phase 2.
+  match the folder. Confirmed; current behaviour, preserved by Phase 2 (tested).
 - **LLD D-5, add `cryptography` through `pypdf[crypto]`**, because AES-encrypted PDFs are common and
   otherwise crash the run or come out empty. Approved; Phase 3.
-- **LLD D-6, accept the non-atomic swap of two files** (§8). Approved; Phase 2.
+- **LLD D-6, accept that the two output files are not replaced as one transaction** (§8). Each
+  `os.replace` is atomic; the pair is not. A failure or crash between them leaves a new
+  `pages.jsonl` with the old `documents.jsonl`, and the first replacement cannot be rolled back.
+  Accepted because the output is rebuilt by re-running ingest; a test reproduces the state;
+  Feature 2 should check the files agree when loading them. Approved; implemented in Phase 2
+  (reworded 2026-12-09: no longer refers to `fsync`).
 - **LLD D-7, lock the output folder for the duration of a run** so concurrent runs can't corrupt
   each other. Unique temp names alone were rejected because the two runs' final swaps could still
-  interleave. Approved 2026-12-09; Phase 2.
+  interleave. Approved 2026-12-09; **deferred** 2026-12-09: ingest is run by hand, one run at a
+  time. Trigger: ingest is automated (schedule, file watcher) or can run concurrently.
 - **LLD D-8, exit code 3 when a run aborts unexpectedly**, so scripts can tell "your folder had
-  nothing usable" (1) from "the tool failed" (3). Approved 2026-12-09; Phase 2.
-- **LLD D-9, `fsync` the output folder after the swap**, so the swap survives a power cut. Approved
-  2026-12-09; Phase 2.
+  nothing usable" (1) from "the tool failed" (3). Approved 2026-12-09; **deferred** 2026-12-09: no
+  script reads the exit code, and the traceback already explains the failure. Trigger: a script or
+  CI step needs to tell the two apart.
+- **LLD D-9, `fsync` the output files and folder**, so the result survives a power cut. Approved
+  2026-12-09; **withdrawn** 2026-12-09: the output can always be rebuilt from the PDFs.
 - **LLD D-10, accept that a file edited between hashing and parsing is not detected.** Detecting it
   costs a second read of every file for a very rare case. Confirmed 2026-12-09.
 
@@ -425,10 +447,12 @@ implemented and approved on 2026-12-09.
   empty input folder now leaves an empty output folder (plus `.ingest.lock`) instead of none.
   Removing a folder the run created was rejected: deleting the lock file while another run may be
   opening it reintroduces the race the lock exists to prevent. The existing test changes from "no
-  output folder" to "no JSONL files written". Approved 2026-12-09; Phase 2.
+  output folder" to "no JSONL files written". Approved 2026-12-09; **withdrawn** 2026-12-09
+  together with the lock (D-7): the folder is still created only when something is published, so
+  an empty input folder creates no output folder and the existing test is unchanged.
 - **LLD D-12, a run refused because another run holds the lock exits with code 3**, like any other
   run-level failure: nothing was written and the tool, not the input, is the problem. Approved
-  2026-12-09; Phase 2.
+  2026-12-09; **deferred** with D-7 and D-8.
 
 **Open question**
 
@@ -439,4 +463,6 @@ implemented and approved on 2026-12-09.
 the PDF draws text; tables are flattened and headings aren't detected; headers, footers and
 mid-sentence line breaks stay in the text; near-duplicates aren't detected; printed labels may
 disagree with the document's own table of contents; only the top level of the folder is scanned;
-the lock does not work on Windows.
+the two output files are not replaced as one transaction (LLD D-6); memory grows with the pile's
+total text; a power cut can lose the newest output; nothing stops two runs writing the same output
+folder; an unexpected abort exits with 1, like "no readable PDFs".
