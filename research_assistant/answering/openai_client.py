@@ -9,25 +9,15 @@ would be reported to the user as "not in your documents".
 
 import json
 import os
-from dataclasses import dataclass
 
 import openai
+
+from research_assistant.answering.llm import Completion, LlmError
 
 DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_TIMEOUT = 30.0    # seconds per attempt; the package's own default is 10 minutes
 MAX_RETRIES = 2           # only for temporary failures; the package waits longer each time
 MAX_OUTPUT_TOKENS = 800   # limits the cost of one reply
-
-
-class LlmError(Exception):
-    """The model gave no usable reply. The message is written for the user."""
-
-
-@dataclass(frozen=True)
-class Completion:
-    data: dict           # the reply, parsed from JSON
-    input_tokens: int    # what OpenAI bills for: prompt ...
-    output_tokens: int   # ... and reply
 
 
 class OpenAIClient:

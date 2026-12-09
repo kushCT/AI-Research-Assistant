@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from research_assistant.answering.openai_client import LlmError, OpenAIClient
+from research_assistant.answering.llm import LlmError
+from research_assistant.answering.openai_client import OpenAIClient
 
 SCHEMA = {"type": "object", "properties": {"city": {"type": "string"}},
           "required": ["city"], "additionalProperties": False}
