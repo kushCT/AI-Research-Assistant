@@ -7,6 +7,7 @@ dependencies = [
     # tested range; extracted text (and the golden test) depends on the version.
     # [crypto] adds `cryptography`, needed to open AES-encrypted PDFs (LLD D-5).
     "pypdf[crypto]>=7.3,<8",
+    "openai>=3.66,<4",   # only imported by answering/openai_client.py
 ]
 
 [project.optional-dependencies]
