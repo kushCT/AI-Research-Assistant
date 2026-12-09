@@ -15,8 +15,8 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 
 | # | Feature | Status |
 |---|---|---|
-| 1 | PDF → pages (extraction, normalization, content-addressed ids) | Working; restructure phase 1 of 3 done ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
-| 2 | Chunking | Planned |
+| 1 | PDF → pages (extraction, normalization, content-addressed ids) | Done ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
+| 2 | Chunking (page slices with exact offsets) | Working ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Planned |
 | 4 | Answer generation (OpenAI) | Planned |
 | 5 | Answer verification | Planned |
@@ -62,10 +62,18 @@ the page. `doc_id` is the SHA-256 of the file's bytes. The PDFs in [pdfs/](pdfs/
 small synthetic test set (front-matter page labels, two columns, a scanned page, a
 duplicate).
 
+Feature 2 cuts pages into chunks (at most 250 words, always an exact slice of one page).
+They are computed when needed, not stored; this command shows them:
+
+```bash
+.venv/bin/python -m research_assistant.chunking data/                                  # summary
+.venv/bin/python -m research_assistant.chunking data/ --file 01_text_manual.pdf --page 1
+```
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): low-level design of Feature 1 and its technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 and 2, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas

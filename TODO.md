@@ -3,8 +3,8 @@
 ## Features
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
-| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Phases 1–3 implemented and approved; final approval pending** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
-| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Pending |
+| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Done, approved 2026-12-09** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
+| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | **Implemented (2a–2c approved); final approval pending** ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
@@ -13,7 +13,7 @@
 | 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
 | 9 | Answer cache | Deterministic replay | No | Pending |
 
-## Tables (not scheduled; decide Fix 2 when designing Feature 2)
+## Tables (deferred in the Feature 2 design; trigger: the real PDFs have tables)
 Problem: PDFs have no table concept. Extraction keeps rows on lines but loses columns
 (`Total 2.0 2.4 2.5 2.9`). A wrong-column answer ("Q2 = 2.5") can still pass quote
 verification, because the number exists on the page.
@@ -23,7 +23,7 @@ Found 2026-12-09: pypdf `extraction_mode="layout"` recovers columns as spaces, b
   records (`doc_id`, `page_number`, rows of cells). `Page.text` stays unchanged.
 - **Fix 2, chunking:** render each row self-describing, e.g.
   `Total: Q1 2025 = 2.0 | Q2 2025 = 2.4 | …`, so a chunk boundary can never separate a
-  value from its column header. **Must be considered in the Feature 2 design.**
+  value from its column header. Considered in the Feature 2 design; deferred with Fix 1.
 - **Fix 3, verification:** require quotes that pair header and value (`Q2 2025 = 2.4`),
   not a bare number. Rendered rows aren't verbatim page text, so verify against the
   `Table` cells, not `Page.text`.
@@ -34,7 +34,7 @@ Found 2026-12-09: pypdf `extraction_mode="layout"` recovers columns as spaces, b
 - Open: do the real PDFs contain tables, simple or wide? Measure with table questions in
   Feature 7 before building Fixes 1, 4, 5.
 
-## Headings (not scheduled; decide in the Feature 2 design)
+## Headings (deferred in the Feature 2 design; trigger: the real PDFs have headings)
 Problem: PDFs have no heading concept, only larger/bolder text. `extract_text()` drops
 font info, so headings are plain lines. A chunk from the middle of a long section (or
 from the next page) loses the heading that says what it is about.
@@ -56,8 +56,11 @@ separates roles cleanly on `01` p.1 (via pypdf `visitor_text`): 21.0 bold = titl
   text, headings at a page bottom whose section continues on the next page.
 - Open: do the real PDFs have bookmarks?
 
-**Principle for Feature 2 (tables and headings): every chunk must carry the context
-needed to understand it on its own** (contextual chunking).
+**Principle (tables and headings): every chunk must carry the context needed to understand
+it on its own** (contextual chunking). Not met yet, and visible in real output: chunk 2 of
+`01` p.1 starts with cleaning instructions, but its heading "4. Cleaning and maintenance" is
+only in chunk 1. Adding headings later needs no data migration: chunks are recomputed from
+pages, and the heading path becomes a separate field that search indexes but nobody quotes.
 
 ## Known limitations / ideas (not scheduled)
 - Scanned PDFs: no OCR; empty pages are only reported.
@@ -79,8 +82,20 @@ needed to understand it on its own** (contextual chunking).
 - ~~**Phase 3:**~~ Done 2026-12-09, reduced scope: broken page list translated (bug 6),
   0-page PDFs fail, any-case `.pdf` (bug 1), `pypdf[crypto]` for AES (bug 7), failed pages
   reported separately.
-- **Feature 1 final approval:** pending.
+- **Feature 1 final approval:** given 2026-12-09.
 - Before Feature 4: set `OPENAI_API_KEY` in your shell profile (never in code or chat).
+
+## Deferred from Feature 2 (each with its trigger; design doc §8)
+- **Word-level overlap inside lines longer than `max_words`.** Trigger: a real PDF extracts
+  whole paragraphs as single lines.
+- **Character limit (`max_chars`) next to `max_words`.** Trigger: PDFs in languages without
+  spaces (a Chinese line counts as one word).
+- **Giving the LLM the neighbouring chunks** of a retrieved one (a fact longer than the
+  overlap is split, and quote verification can't see that an answer is incomplete). Decide in
+  Feature 3 or 4.
+- **`chunks.jsonl`.** Trigger: something needs chunk text without the pages.
+- Tune `max_words` (250) and `overlap_lines` (1) in Feature 7; "one chunk per page" is the
+  baseline to compare against.
 
 ## Deferred from Phase 3 (each with its trigger)
 - **"1 page" not "1 pages"** (bug 5). Cosmetic; changes the golden report. Trigger: the
@@ -97,7 +112,6 @@ needed to understand it on its own** (contextual chunking).
 - **Output-folder lock** (LLD D-7, D-12). Trigger: ingest runs automatically or concurrently.
 - **Exit code 3 for unexpected aborts** (LLD D-8). Trigger: a script or CI step must tell
   "tool crashed" from "no readable PDFs" (both are 1 today).
-- **Feature 2 design:** when loading `documents.jsonl` + `pages.jsonl`, check they agree
-  (every page's `doc_id` known, page counts = `num_pages`); on mismatch ask for a re-run.
-  Catches the two-file gap (LLD D-6).
+- ~~**Check that the two files agree on load**~~ Done in Feature 2 (`corpus.load_corpus`);
+  catches the two-file gap (LLD D-6).
 - Not doing: `fsync` (LLD D-9 withdrawn; output is rebuildable).

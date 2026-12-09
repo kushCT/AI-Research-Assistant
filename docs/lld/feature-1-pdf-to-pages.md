@@ -335,9 +335,9 @@ one fails, `pages.jsonl` is new while `documents.jsonl` is old, and the first re
 be undone because the old pages file no longer exists. The window is two consecutive lines of
 code, and re-running ingest repairs it. A test reproduces this state on purpose, so the limitation
 is visible rather than assumed away. Closing it would need one output file, a manifest naming the
-current pair, or SQLite transactions. Feature 2 should check, when it loads the files, that they
-agree (every page's `doc_id` is in `documents.jsonl` and page counts match `num_pages`), and ask
-for a re-run if not.
+current pair, or SQLite transactions. Feature 2's `load_corpus` checks, when it loads the files, that
+they agree (every page's `doc_id` is in `documents.jsonl` and page counts match `num_pages`), and
+asks for a re-run if not.
 
 **Not done, deliberately** (reviewed 2026-12-09; each waits for a concrete need):
 
@@ -445,7 +445,7 @@ implemented and approved on 2026-12-09.
   `os.replace` is atomic; the pair is not. A failure or crash between them leaves a new
   `pages.jsonl` with the old `documents.jsonl`, and the first replacement cannot be rolled back.
   Accepted because the output is rebuilt by re-running ingest; a test reproduces the state;
-  Feature 2 should check the files agree when loading them. Approved; implemented in Phase 2
+  Feature 2's `load_corpus` refuses files that disagree. Approved; implemented in Phase 2
   (reworded 2026-12-09: no longer refers to `fsync`).
 - **LLD D-7, lock the output folder for the duration of a run** so concurrent runs can't corrupt
   each other. Unique temp names alone were rejected because the two runs' final swaps could still

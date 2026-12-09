@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Feature 1, Phases 1–3).
+Contracts between modules and for the command line, as implemented (Features 1 and 2).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.models`)
@@ -20,6 +20,16 @@ Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 | `page_number` | `int` | Physical position, 1-based |
 | `page_label` | `str` | Printed page label ("iv", "37"); falls back to `str(page_number)` |
 | `text` | `str` | Normalized text; `""` if the page has no text layer or failed to extract |
+
+### `Chunk`
+A piece of one page: `text == page.text[start:end]`, always.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `chunk_id` | `str` | `"{doc_id}:{page_number}:{start}-{end}"`; deterministic |
+| `doc_id`, `file_name`, `page_number`, `page_label` | | Copied from the page, for citations |
+| `start`, `end` | `int` | Character offsets (Python `str` indices) into `Page.text`; `end` exclusive |
+| `text` | `str` | The slice; never starts or ends with whitespace |
 
 ## `research_assistant.errors`
 - `FailureReason` (enum): `UNREADABLE_FILE`, `NOT_A_PDF`, `PASSWORD`, `NO_PAGES`. The value is
@@ -67,6 +77,30 @@ page-label table falls back to `1, 2, 3…`.
   memory until the end.
   **Limitation:** each file is replaced atomically, but the pair is not. A failure between the
   two replacements leaves a new `pages.jsonl` next to the old `documents.jsonl`; re-run ingest.
+
+## `research_assistant.corpus`
+- `load_corpus(data_dir) -> Corpus`: reads `documents.jsonl` and `pages.jsonl` (written by
+  ingest) and checks that they agree. `Corpus` (frozen): `documents`, `pages` (tuples, in file order).
+- Raises `CorpusError` naming the problem (and file and line) if a file is missing or malformed,
+  there are no documents, a document is listed twice, a page has no document or a different file
+  name than its document, or a document's pages aren't exactly 1…`num_pages` in order. Fix:
+  re-run ingest.
+
+## `research_assistant.chunking`
+- `chunk_page(page, max_words=250, overlap_lines=1) -> list[Chunk]`: chunks of at most `max_words`
+  words (overlap included), cut at line ends; lines longer than `max_words` are cut at words. A
+  page within `max_words` is one chunk. Empty or whitespace-only page → `[]`. Raises `ValueError`
+  for `max_words < 1` or `overlap_lines < 0`. Starts and ends strictly increase; every word of the
+  page is in at least one chunk.
+- `chunk_corpus(pages, max_words=250, overlap_lines=1) -> list[Chunk]`: every page's chunks, in
+  page order. Chunks are computed, never stored.
+
+### Inspect CLI
+```bash
+python -m research_assistant.chunking <data> [--file NAME [--page N]] [--max-words 250] [--overlap-lines 1]
+```
+Prints a summary per document, or a document's or page's chunks with offsets, word counts, ids
+and text. Exit codes: 0 shown, 1 corpus can't be loaded or file/page not found, 2 usage error.
 
 ## `research_assistant.ingest`
 - `IngestPipeline(extractor, sink).run(paths) -> Iterator[FileOutcome]`: one outcome per file,

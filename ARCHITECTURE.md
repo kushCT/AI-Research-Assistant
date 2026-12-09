@@ -22,7 +22,7 @@ question ───────────────────────�
                                                 │
                                    [5 verify: every quote verbatim on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1**.
+Numbers are feature numbers (see TODO.md). Built so far: **1, 2**.
 
 ## Modules
 Feature 1's modules, their responsibilities and the reasoning behind them are described in
@@ -33,9 +33,13 @@ In short: `ingest.py` runs the pipeline and the CLI; `source_files.py`, `extract
 `models.py`, `errors.py` and `text_normalization.py` depend on nothing, so every later module
 (search, LLM client) can use them without pulling in pypdf.
 
+Feature 2 ([design](docs/lld/feature-2-chunking.md)): `corpus.py` loads ingest's output and
+refuses it if the two files disagree; `chunking.py` cuts pages into chunks (pure functions, nothing
+stored) and has a command to inspect them. Neither imports pypdf.
+
 ## Decisions
-These are project-wide decisions, numbered D1–D8. Feature LLDs number their own decisions
-with a hyphen (LLD D-1 …); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+These are project-wide decisions, numbered D1–D9. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
 
 ### D1. Page is the unit of citation (Feature 1)
 The brief requires "document and page". Page boundaries exist only at extraction
@@ -73,7 +77,7 @@ pile gets large.
 Both files are published through temp files and `os.replace`, so a failed run never
 damages the previous output. The two replacements are not one transaction: a crash
 between them pairs new pages with old documents (LLD D-6). Accepted because the output
-is rebuilt from the PDFs; readers (Feature 2) should check that the files agree.
+is rebuilt from the PDFs; `corpus.load_corpus` (Feature 2) checks that the files agree before anything uses them.
 
 ### D7. Failures are isolated
 A bad file is reported and skipped; a bad page becomes an empty page. One corrupt
@@ -96,3 +100,9 @@ pdfplumber (slower, tables not needed yet), docling/unstructured (heavy ML layou
 models). OCR (Tesseract) only if real PDFs turn out to be scans. Installed as
 `pypdf[crypto]`, which adds `cryptography` for AES-encrypted PDFs. Swapping libraries
 means writing a new `PdfBackend`; only `pypdf_backend.py` and the wiring in `main` change.
+
+### D9. A chunk is an exact slice of one page (Feature 2)
+`chunk.text == page.text[start:end]`, never across pages. Citations stay exact, and quotes are
+verified against one version of the text instead of a cleaned-up copy. Chunks are computed in
+memory from the pages; the chunker only chooses where to cut, it never writes text. Cost: a fact
+across a page break is split.

@@ -371,7 +371,7 @@ experiment or test on 2026-12-09; ‡ = from reading the code.
 | Ctrl-C or kill during extraction ‡ | nothing written (publishing happens at the end) | |
 | Ctrl-C during the final write ‡ | temps deleted, old output intact | |
 | Kill (`kill -9`) during the final write ‡ | old output intact; a leftover `.tmp` is overwritten by the next run | |
-| Failure or crash between the two replacements † | new `pages.jsonl`, old `documents.jsonl` (LLD D-6) | Feature 2 should detect it on load |
+| Failure or crash between the two replacements † | new `pages.jsonl`, old `documents.jsonl` (LLD D-6) | detected on load by `corpus.load_corpus` (Feature 2) |
 | Power cut shortly after a run ‡ | newest output may be lost; re-run ingest | LLD D-9 withdrawn |
 | Two runs, same `--out` ‡ | they share temp names; output can be a mixture | [deferred] second run refused (LLD D-7) |
 | Empty input folder ‡ | exit 1; output folder not created | |

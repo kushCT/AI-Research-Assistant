@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-09
-> **Current milestone:** Feature 1 — PDF → pages
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented and approved, 2 and 3 in reduced scope; Feature 1 final approval pending. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Feature 2 — Chunking (implemented, final approval pending)
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. Feature 2 (chunking) implemented in steps 2a–2c, each approved; final approval pending (branch `feature-2-chunking`). Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -85,17 +85,19 @@ Do not introduce dependencies prematurely.
 AI-Research-assistant/
 │
 ├── research_assistant/
-│   ├── models.py              # Document, Page (frozen dataclasses, no logic)
+│   ├── models.py              # Document, Page, Chunk (frozen dataclasses, no logic)
 │   ├── errors.py              # FailureReason, PdfExtractionError, describe_failure
 │   ├── text_normalization.py  # normalize_text
 │   ├── source_files.py        # find_pdfs, file_sha256, SourceFile (hashed once)
 │   ├── extractor.py           # PdfBackend/OpenPdf Protocols, PageExtractor, ExtractedDocument
 │   ├── pypdf_backend.py       # PypdfBackend: the only module importing pypdf
 │   ├── corpus_writer.py       # CorpusSink Protocol, JsonlCorpusWriter
+│   ├── corpus.py              # load_corpus: reads both JSONL files, refuses them if they disagree
+│   ├── chunking.py            # chunk_page, chunk_corpus (exact page slices), inspect CLI
 │   └── ingest.py              # IngestPipeline, outcomes, IngestSummary, report, CLI (composition root)
 │
-├── tests/                     # 50 tests; support.py (fakes), golden/ (snapshot of output)
-├── docs/lld/                  # Feature 1 LLD + technical notes
+├── tests/                     # 92 tests; support.py (fakes), golden/ (snapshot of output)
+├── docs/lld/                  # Feature 1 LLD + technical notes, Feature 2 design
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -124,6 +126,12 @@ IngestPipeline.run() -> Ingested | Duplicate | Failed   ingest.py
    v
 JsonlCorpusWriter -> data/documents.jsonl, data/pages.jsonl   (at end: .tmp files, then os.replace)
 IngestSummary -> console report
+
+load_corpus(data/) -> Corpus(documents, pages)   corpus.py  (CorpusError if the files disagree)
+   |
+   v
+chunk_corpus(pages) -> list[Chunk]               chunking.py (in memory, never stored;
+   chunk.text == page.text[start:end])            inspect: python -m research_assistant.chunking data/
 ```
 
 ### Target pipeline
@@ -133,11 +141,11 @@ PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
 question -> [3 retrieve] -> [6 coverage gate] -> [4 LLM: claims + quotes] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1**.
+Numbers are feature numbers from `TODO.md`. Built so far: **1, 2**.
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
-**Status:** Phases 1, 2 and 3 implemented and approved 2026-12-09; Feature 1 final approval pending.
+**Status:** Phases 1, 2 and 3 implemented; **Feature 1 approved 2026-12-09.**
 **50 tests passing.** Design: `docs/lld/feature-1-pdf-to-pages.md` (decisions LLD D-1…D-12);
 signatures: `API.md`.
 
@@ -189,6 +197,23 @@ two-file limitation), broken page lists and 0-page PDFs (`corrupt_pdf` helper), 
 any-case `.pdf`, failed vs empty pages in the report.
 
 Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on every push.
+
+## 5b. Implemented Feature — Feature 2: pages → chunks
+
+**Status:** 2a–2c approved 2026-12-09; final approval pending. Design:
+`docs/lld/feature-2-chunking.md` (decisions F2-1…F2-5); signatures: `API.md`. 42 tests.
+
+- **Rule (F2-1, ARCHITECTURE D9):** a chunk is an exact slice of one page,
+  `chunk.text == page.text[start:end]`; never across pages.
+- **`chunk_page`:** words found with their positions; each line is a unit (lines longer than
+  `max_words` are cut into word pieces); units packed into chunks of at most `max_words=250`
+  words **including** `overlap_lines=1` of overlap; overlap dropped when it doesn't fit.
+- **`chunk_id`** = `doc_id:page_number:start-end` (F2-3; `end` included so the id names the text).
+- **Not stored** (F2-4): recomputed from pages in milliseconds.
+- **`load_corpus`** (F2-5): refuses missing, malformed or disagreeing files; closes the LLD D-6 gap
+  at the reader. Splits records on `"\n"` only (U+2028 can appear raw in the text).
+- **On `pdfs/`:** 13 chunks from 12 pages. Seen: chunk 2 of `01` p.1 lost its heading
+  "4. Cleaning and maintenance" (headings deferred, TODO).
 
 ## 6. Test PDF Dataset
 
@@ -280,6 +305,10 @@ Feature 1's own design decisions (restructure phases, hashing once, 0-page PDFs,
 
 `page.text` must come from code that cannot invent text. Otherwise quote verification would compare the LLM against its own transcription.
 
+### Decision 10: A chunk is an exact slice of one page
+
+Chunks only choose where to cut; page text stays the single source of truth for citations and quote verification (ARCHITECTURE D9). Boilerplate removal, if ever wanted, must not change `Page.text`.
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -308,10 +337,12 @@ Feature 1's own design decisions (restructure phases, hashing once, 0-page PDFs,
 11. Long documents: every run re-extracts everything (synthetic 300-page PDF ≈ 0.4 s; real files likely 5–20× slower per page), with no progress output.
 12. ~~A page whose extraction crashed is listed with blank pages.~~ **Fixed 2026-12-09 (Phase 3):** separate "failed to extract" heading. The report shows page numbers only, not the error message.
 13. All committed pages are held in memory until the end of the run. *Streaming deferred until a real pile is measured to need it (TODO).*
-14. The two output files are replaced one after the other, not as one transaction: a crash between the two renames leaves new pages with old documents (LLD D-6; pinned by a test). Feature 2 should check they agree on load.
+14. The two output files are replaced one after the other, not as one transaction: a crash between the two renames leaves new pages with old documents (LLD D-6; pinned by a test). `load_corpus` refuses such files (Feature 2).
 15. Nothing prevents two ingest runs writing the same output folder (lock deferred, LLD D-7). A power cut shortly after a run can lose the newest output (`fsync` withdrawn, LLD D-9; re-run ingest).
 16. A pypdf error we haven't seen yet can still crash the run (loudly); the full translation table is deferred. An encrypted PDF with a broken page list is reported as "encrypted with a password"; a file deleted mid-run as "not a readable PDF".
 17. Mixed-case names sort uppercase first, which also decides which duplicate is kept.
+18. Chunks can lose their heading, and a cut can separate a table's header from its values (headings and tables deferred). A fact longer than the overlap, or across a page break, is split; quote verification can't detect an incomplete answer.
+19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 
 Do not fix all these limitations immediately. Evaluate them when they become relevant to the product requirements.
 
@@ -321,8 +352,8 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
-| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Phases 1–3 approved; final approval pending |
-| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Pending |
+| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Done, approved 2026-12-09 |
+| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Implemented; final approval pending |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
@@ -367,7 +398,10 @@ Update this section after meaningful learning sessions.
 | Silent vs loud failures | Introduced | AES-128 (silent wrong data) vs AES-256 (crash) |
 | Reproduce first, test fails for the right reason | Introduced | Used for every Phase 3 fix |
 | Evaluating safeguards ("problems we have") | Discussed | User challenged the original Phase 2 plan and drove the re-evaluation; scope reduced to one real bug |
-| Chunking strategies | Not started | Feature 2 |
+| Chunking strategies | Discussed | User refined the design: exact offsets without re-joining, `max_words` including overlap, honest limits of overlap |
+| Character offsets and slicing | Discussed | `re.finditer` spans; worked example `(0,64) (39,95) (65,125)` |
+| Property-based tests, planting bugs | Introduced | 300 generated pages, fixed seed |
+| Data validation at the boundary | Introduced | `load_corpus` |
 | BM25 / keyword retrieval | Not started | Feature 3 |
 | Keyword vs semantic search | Introduced | Warranty exercise answered correctly (semantic: "warranty" ≈ "coverage"; BM25 scores 0 with no shared words). Embedding = vector of meaning; BM25 strong on exact terms ("Q2 2025"), weak on synonyms. Forecast-vs-Actual question: answered "keyword" (half right: BM25 gets the period but not forecast vs actual; semantic risks the wrong period; neither resolves the ambiguity — code must, TODO Fix 5) |
 | Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
@@ -377,7 +411,7 @@ Update statuses based on what the user can explain independently, not merely wha
 
 ## 11. Current Pending Work
 
-### Feature 1 — remaining phases
+### Feature 1 — phases (done)
 
 | Step | Status |
 |---|---|
@@ -387,17 +421,28 @@ Update statuses based on what the user can explain independently, not merely wha
 | First GitHub push + CI | Done |
 | Phase 2: safe publishing (reduced scope; rest deferred, see TODO) | Done, approved 2026-12-09 |
 | Phase 3: robustness (reduced scope: bug 6, 0 pages, `.PDF`, AES, failed pages; rest deferred, see TODO) | Done, approved 2026-12-09 |
-| Feature 1 final approval | Next |
+| Feature 1 final approval | Given 2026-12-09 |
 
 The old `pdf_extractor.py` function-by-function deep-dive is superseded: that module no longer exists.
 
-**Do not start Feature 2 until the user explicitly approves Feature 1.**
+### Feature 2 — steps
+
+| Step | Status |
+|---|---|
+| Design (refined by the user: offsets, `max_words` includes overlap, limits of overlap) | Approved 2026-12-09 |
+| 2a: `load_corpus` and consistency checks | Done, approved |
+| 2b: `Chunk`, `chunk_page` | Done, approved |
+| 2c: `chunk_corpus`, inspect command | Done, approved |
+| 2d: docs | Done, pending review |
+| Feature 2 final approval | Next |
+
+**Do not start Feature 3 until the user explicitly approves Feature 2.**
 
 ### Open questions
 
 - Should citations always show both numbers ("p. 1, PDF page 4")?
-- Should Feature 1 strip repeated footers/boilerplate, or leave that to a later stage? (Consider Decision 9 and what Feature 5 compares quotes against.)
-- What does the real PDF pile look like (count, length, scanned)?
+- Repeated footers/boilerplate: `Page.text` must not change (Decision 10). Should Feature 3 down-weight or ignore them in search?
+- What does the real PDF pile look like (count, length, scanned, tables, headings, language)? Decides the deferred headings/tables work and `max_words`.
 
 ### Unanswered exercises
 
@@ -416,10 +461,14 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 - Before 3c, which line of our code turned the AES-128 decryption failure into an empty page instead of an error?
 - Why is a failed page still stored in `pages.jsonl` (with empty text) instead of being left out?
 - In the old `_write_jsonl`, which line destroyed the previous output, and at what moment? (Not the `write` call.)
+- Why would chunks cleaned up for search (no line breaks, footer removed) break Feature 5's quote verification?
+- Why does `load_corpus` return tuples, and why is `Corpus` frozen?
+- Why does `_line_units` look for a newline only between two consecutive words instead of splitting the page into lines?
+- "What is the inspection record's system capacity?": which chunk of `01` p.1 answers it, which question words can BM25 match there, and what would a heading prefix change?
 
 ### Immediate next action
 
-Ask the user for Feature 1 final approval (review the whole feature against its LLD; open exercises in §11). Feature 2 (chunking) starts only after that, with its design first (TODO: tables, headings, contextual chunking, the two-file consistency check).
+Get Feature 2's final approval, merge `feature-2-chunking` into `main`, then start the Feature 3 (BM25) design: tokenization (hyphens, case, numbers like "2.5 kW"), index build from `chunk_corpus`, ranking, duplicate overlapping chunks.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -623,6 +672,39 @@ Append a short entry after each substantial working session.
 **Next session's first task:** Feature 1 final approval, then the Feature 2 design.
 
 **User approval / feature status:** 3a–3d approved; Phase 3 docs pending review. Feature 1 final approval pending.
+
+### 2026-12-09 (Feature 2)
+
+**Feature / topic:** Feature 2: chunking (design, 2a–2d)
+
+**What was completed:**
+- Measured the pages first: 0–471 words, no blank lines, visual lines only, so paragraph splitting was ruled out.
+- Design approved after the user's refinements: offsets into `page.text` without re-joining, `max_words` including the overlap, precise limits of overlap, `end` in `chunk_id`, overlap 1.
+- 2a: `corpus.load_corpus` with consistency checks (detects the LLD D-6 gap end to end); file-name constants shared with the writer.
+- 2b: `Chunk` in `models.py`; `chunking.chunk_page`. Property test on 300 generated pages; two planted bugs were caught.
+- 2c: `chunk_corpus` and the inspect command; real chunks of `pdfs/` reviewed.
+- 2d: `docs/lld/feature-2-chunking.md`; API, ARCHITECTURE (D9), README, LEARNINGS, TODO, PROJECT_CONTEXT; LLD D-6 references updated.
+
+**Concepts learned:**
+- Chunk size trade-off, position-preserving slicing, what overlap guarantees, property tests, deterministic ids, validating at the boundary, `splitlines()` pitfalls.
+
+**Questions still unresolved:**
+- See §11 (four new exercises); what the real PDFs look like.
+
+**Technical decisions made:**
+- F2-1 exact page slices; F2-2 `max_words` includes overlap; F2-3 `chunk_id` with `end`; F2-4 chunks not stored; F2-5 loader refuses disagreeing files. Deferred with triggers: headings, tables, word-level overlap, `max_chars`, neighbouring chunks, `chunks.jsonl`.
+- Correction found while implementing: the "never the previous chunk's first unit" bound is implied by the size limit today; kept explicit for a future second limit.
+
+**Files changed:**
+- `research_assistant/corpus.py`, `chunking.py` (new), `models.py`, `corpus_writer.py` (file-name constants)
+- `tests/test_corpus.py`, `tests/test_chunking.py` (new)
+- `docs/lld/feature-2-chunking.md` (new), `docs/lld/feature-1-pdf-to-pages.md`, `docs/lld/LLD_TECHNICAL_NOTES.md`, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 92 passed, also with `-X dev -W error`.
+
+**Next session's first task:** Feature 2 final approval, merge, then the Feature 3 (BM25) design.
+
+**User approval / feature status:** 2a–2c approved; 2d docs pending review.
 
 ### Session template
 

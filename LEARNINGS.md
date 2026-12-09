@@ -176,6 +176,53 @@ A pile of such documents is millions of tokens: too large, too costly and too no
 send to an LLM with every question. Extraction scales fine (page by page); the reason
 chunking and retrieval (Features 2–3) exist is to pick the few relevant pages.
 
+## Feature 2: chunking
+
+### Why chunk at all
+Search scores a unit as a whole. If the unit is a page covering three topics, the one
+sentence that answers the question is diluted by the other two, and the LLM has to read (and
+may misquote) all of it. Smaller units match more sharply, but too small and they lose
+context ("it is cleaned twice a year": what is "it"?). The size is a trade-off to *measure*
+(Feature 7), not a constant to look up.
+
+### Look at the data before choosing an algorithm
+"Split at paragraphs" is the usual advice; our pages have no paragraph breaks at all
+(pypdf emits visual lines only). Ten minutes of measuring ruled out the obvious design.
+
+### Keep positions, don't rebuild text
+A chunk is `page.text[start:end]`. Positions are computed once (`re.finditer` gives each
+word's span) and text is only ever sliced out. Split-then-join looks equivalent but loses
+blank lines and spaces; then quote verification compares against text that isn't on the
+page. General rule: when two things must stay identical, derive one from the other instead
+of reconstructing it.
+
+### Overlap is a probability, not a guarantee
+One line of overlap rescues a sentence that starts in the last line of a chunk. It does
+nothing for a longer fact, and quote verification can't tell that an answer is incomplete,
+only that its quotes are real. State exactly what a mechanism guarantees, including "only
+if it fits the size budget".
+
+### Property tests: check rules, not examples
+Example tests pin cases you thought of. A property test generates many inputs (random
+pages, fixed seed so failures reproduce) and checks rules that must hold for all of them:
+exact slice, size limit, strictly increasing starts, every word covered. No library needed.
+Prove it can fail: plant a bug (re-join lines, skip dropping the overlap) and watch it catch
+it.
+
+### Deterministic ids must name the whole thing
+`chunk_id` includes `end`, not just `start`: changing the chunk size can keep a start and
+change the text, and a cache keyed by the old id would then serve answers about text that
+moved. An id should change whenever the thing it names changes.
+
+### `splitlines()` splits on more than newlines
+It also breaks on U+2028, U+0085 and others. JSONL written with `ensure_ascii=False` can
+contain them raw inside strings, so `read_text().splitlines()` can cut a record in half.
+Split on exactly the separator the writer used (`"\n"`).
+
+### Validate at the boundary where data enters
+`load_corpus` refuses files that disagree (the D-6 gap, hand edits) before chunking or search
+sees them. One check at the door replaces defensive checks everywhere downstream.
+
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
 exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs
