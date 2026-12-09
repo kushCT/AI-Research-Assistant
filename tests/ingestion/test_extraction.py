@@ -8,10 +8,10 @@ import pytest
 from pypdf import PageObject, PdfReader, PdfWriter
 from support import corrupt_pdf, extract
 
-from research_assistant.errors import FailureReason, PdfExtractionError
-from research_assistant.extractor import PageExtractor
-from research_assistant.pypdf_backend import PypdfBackend
-from research_assistant.source_files import SourceFile, file_sha256
+from research_assistant.ingestion.errors import FailureReason, PdfExtractionError
+from research_assistant.ingestion.extractor import PageExtractor
+from research_assistant.ingestion.pypdf_backend import PypdfBackend
+from research_assistant.ingestion.source_files import SourceFile, file_sha256
 
 
 def test_extracts_one_page_per_physical_page_with_numbers(make_pdf):

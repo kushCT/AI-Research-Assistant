@@ -7,7 +7,7 @@ changing words here ("don't" -> "do not") does not affect citations or Page.text
 
 import re
 
-from research_assistant.text_normalization import normalize_text
+from research_assistant.common.text_normalization import normalize_text
 
 # Words too common to say what a text is about. English only. Negations ("not", "no",
 # "never", "without") are deliberately absent: they carry the meaning of safety instructions.

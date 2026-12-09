@@ -3,7 +3,7 @@
 Contracts between modules and for the command line, as implemented (Features 1 to 3).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
-## Data types (`research_assistant.models`)
+## Data types (`research_assistant.common.models`)
 
 ### `Document`
 | Field | Type | Meaning |
@@ -31,26 +31,26 @@ A piece of one page: `text == page.text[start:end]`, always.
 | `start`, `end` | `int` | Character offsets (Python `str` indices) into `Page.text`; `end` exclusive |
 | `text` | `str` | The slice; never starts or ends with whitespace |
 
-## `research_assistant.errors`
+## `research_assistant.ingestion.errors`
 - `FailureReason` (enum): `UNREADABLE_FILE`, `NOT_A_PDF`, `PASSWORD`, `NO_PAGES`. The value is
   the human-readable reason used in the report.
 - `PdfExtractionError(reason, file_name, detail="")`: the only exception that leaves the
   PDF layer for a bad file. Attributes `.reason`, `.file_name`, `.detail`.
 - `describe_failure(file_name, reason, detail="") -> str`: `"<file>: <reason> (<detail>)"`.
 
-## `research_assistant.text_normalization`
+## `research_assistant.common.text_normalization`
 ### `normalize_text(text: str) -> str`
 Pure function: NFKC, removes NUL, collapses spaces/tabs, trims line ends, at most one blank
 line, strips. `normalize_text("  ﬁle\t\tname  ")` → `"file name"`
 
-## `research_assistant.source_files`
+## `research_assistant.ingestion.source_files`
 - `find_pdfs(folder) -> list[Path]`: files directly in `folder` (not subfolders) whose
   extension is `.pdf` in any case (`.PDF`, `.Pdf`), sorted by exact name (uppercase first).
 - `file_sha256(path) -> str`: hex SHA-256, read in 64 KiB blocks.
 - `SourceFile(path, doc_id)` (frozen), property `file_name`. Create only with
   `SourceFile.from_path(path)`, which hashes the file once; raises `OSError` if unreadable.
 
-## `research_assistant.extractor`
+## `research_assistant.ingestion.extractor`
 - `PdfBackend` (Protocol): `open(path)` → context manager yielding an `OpenPdf`
   (`num_pages`, `iter_pages() -> Iterator[RawPage]`). Raises `PdfExtractionError` for a bad file.
 - `RawPage(page_number, label, text, error=None)`: what a backend returns per page, before normalization.
@@ -59,14 +59,14 @@ line, strips. `normalize_text("  ﬁle\t\tname  ")` → `"file name"`
   `.document` and a lazy `.pages()` generator of `ExtractedPage(page, error)`.
   A page that failed to extract is still yielded, with `text == ""` and `error` set.
 
-## `research_assistant.pypdf_backend`
+## `research_assistant.ingestion.pypdf_backend`
 `PypdfBackend`: the only module that imports pypdf. Opens files encrypted with an empty
 password, RC4 or AES (AES needs `cryptography`, installed via `pypdf[crypto]`); a real
 password → `PASSWORD`; not parseable or a broken page list → `NOT_A_PDF`; no pages →
 `NO_PAGES`. The page list is loaded and checked before any page is read. A malformed
 page-label table falls back to `1, 2, 3…`.
 
-## `research_assistant.corpus_writer`
+## `research_assistant.storage.corpus_writer`
 - `CorpusSink` (Protocol): `document(doc)` → context manager yielding a `PageWriter`
   (`add(page)`). The document is committed only if the block finishes without an exception.
 - `JsonlCorpusWriter(out_dir)`: context manager. On a clean exit with at least one committed
@@ -78,7 +78,7 @@ page-label table falls back to `1, 2, 3…`.
   **Limitation:** each file is replaced atomically, but the pair is not. A failure between the
   two replacements leaves a new `pages.jsonl` next to the old `documents.jsonl`; re-run ingest.
 
-## `research_assistant.corpus`
+## `research_assistant.storage.corpus`
 - `load_corpus(data_dir) -> Corpus`: reads `documents.jsonl` and `pages.jsonl` (written by
   ingest) and checks that they agree. `Corpus` (frozen): `documents`, `pages` (tuples, in file order).
 - Raises `CorpusError` naming the problem (and file and line) if a file is missing or malformed,
@@ -86,7 +86,7 @@ page-label table falls back to `1, 2, 3…`.
   name than its document, or a document's pages aren't exactly 1…`num_pages` in order. Fix:
   re-run ingest.
 
-## `research_assistant.chunking`
+## `research_assistant.retrieval.chunking`
 - `chunk_page(page, max_words=250, overlap_lines=1) -> list[Chunk]`: chunks of at most `max_words`
   words (overlap included), cut at line ends; lines longer than `max_words` are cut at words. A
   page within `max_words` is one chunk. Empty or whitespace-only page → `[]`. Raises `ValueError`
@@ -97,18 +97,18 @@ page-label table falls back to `1, 2, 3…`.
 
 ### Inspect CLI
 ```bash
-python -m research_assistant.chunking <data> [--file NAME [--page N]] [--max-words 250] [--overlap-lines 1]
+python -m research_assistant.retrieval.chunking <data> [--file NAME [--page N]] [--max-words 250] [--overlap-lines 1]
 ```
 Prints a summary per document, or a document's or page's chunks with offsets, word counts, ids
 and text. Exit codes: 0 shown, 1 corpus can't be loaded or file/page not found, 2 usage error.
 
-## `research_assistant.tokenization`
+## `research_assistant.retrieval.tokenization`
 - `tokenize(text) -> list[str]`: search terms, in order, repeats kept; `[]` if there are none. Use
   it for both chunks and questions. Lowercases, expands contractions, drops possessive `'s` and
   `STOPWORDS`, keeps decimals whole.
   `tokenize("Don't exceed the system's 2.5kW limit")` → `["not", "exceed", "system", "2.5", "kw", "limit"]`
 
-## `research_assistant.search`
+## `research_assistant.retrieval.search`
 - `SearchHit(chunk, score)` (frozen). Scores only rank the hits of one question.
 - `BM25Index(chunks, k1=1.5, b=0.75)`: in-memory index, fixed once built. Raises `ValueError` for
   `k1 < 0` or `b` outside 0–1.
@@ -121,12 +121,12 @@ and text. Exit codes: 0 shown, 1 corpus can't be loaded or file/page not found, 
 
 ### Search CLI
 ```bash
-python -m research_assistant.search <data> "<question>" [--top-k 5]
+python -m research_assistant.retrieval.search <data> "<question>" [--top-k 5]
 ```
 Prints the search terms, then each hit's source, score, points per term and the lines containing a
 term. Exit codes: 0 search ran (also when nothing matched), 1 corpus can't be loaded, 2 usage error.
 
-## `research_assistant.ingest`
+## `research_assistant.ingestion.ingest`
 - `IngestPipeline(extractor, sink).run(paths) -> Iterator[FileOutcome]`: one outcome per file,
   in input order. Each file is hashed before parsing; an exact duplicate (same `doc_id`
   earlier in the same run) is never extracted.
@@ -138,7 +138,7 @@ term. Exit codes: 0 search ran (also when nothing matched), 1 corpus can't be lo
 
 ### CLI
 ```bash
-python -m research_assistant.ingest <folder> [--out data]
+python -m research_assistant.ingestion.ingest <folder> [--out data]
 ```
 | Exit code | Meaning |
 |---|---|

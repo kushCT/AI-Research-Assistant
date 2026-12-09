@@ -19,8 +19,8 @@ the overlapped lines and fits the budget. Longer facts are still split, and the 
 an over-long line never overlap. See the Feature 2 design notes.
 
 Chunks are computed in memory, never stored. To look at them:
-    python -m research_assistant.chunking data/                                  # summary
-    python -m research_assistant.chunking data/ --file manual.pdf --page 4       # one page
+    python -m research_assistant.retrieval.chunking data/                                  # summary
+    python -m research_assistant.retrieval.chunking data/ --file manual.pdf --page 4       # one page
 """
 
 import argparse
@@ -30,8 +30,8 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from research_assistant.corpus import CorpusError, load_corpus
-from research_assistant.models import Chunk, Page
+from research_assistant.storage.corpus import CorpusError, load_corpus
+from research_assistant.common.models import Chunk, Page
 
 _WORD = re.compile(r"\S+")
 

@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from research_assistant.models import Document, Page
-from research_assistant.source_files import SourceFile
-from research_assistant.text_normalization import normalize_text
+from research_assistant.common.models import Document, Page
+from research_assistant.ingestion.source_files import SourceFile
+from research_assistant.common.text_normalization import normalize_text
 
 
 @dataclass(frozen=True)

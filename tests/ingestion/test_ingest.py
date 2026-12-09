@@ -7,8 +7,8 @@ import os
 import pytest
 from support import FakeBackend, corrupt_pdf, ingest, page
 
-from research_assistant.errors import FailureReason
-from research_assistant.ingest import format_report, main
+from research_assistant.ingestion.errors import FailureReason
+from research_assistant.ingestion.ingest import format_report, main
 
 
 def test_ingests_all_pdfs_in_name_order(make_pdf, tmp_path):

@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from research_assistant import corpus_writer
-from research_assistant.corpus import CorpusError, load_corpus
-from research_assistant.corpus_writer import JsonlCorpusWriter
-from research_assistant.models import Document, Page
+from research_assistant.storage import corpus_writer
+from research_assistant.storage.corpus import CorpusError, load_corpus
+from research_assistant.storage.corpus_writer import JsonlCorpusWriter
+from research_assistant.common.models import Document, Page
 
-GOLDEN = Path(__file__).resolve().parent / "golden"
+GOLDEN = Path(__file__).resolve().parents[1] / "golden"
 
 
 def _doc(name: str, num_pages: int = 1) -> Document:

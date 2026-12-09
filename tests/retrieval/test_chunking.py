@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from research_assistant.chunking import chunk_corpus, chunk_page, main
-from research_assistant.corpus import load_corpus
-from research_assistant.models import Page
+from research_assistant.retrieval.chunking import chunk_corpus, chunk_page, main
+from research_assistant.storage.corpus import load_corpus
+from research_assistant.common.models import Page
 
-GOLDEN = Path(__file__).resolve().parent / "golden"   # real ingest output of pdfs/
+GOLDEN = Path(__file__).resolve().parents[1] / "golden"   # real ingest output of pdfs/
 
 # The worked example from the Feature 2 design: a sentence runs across a line break.
 EXAMPLE = (

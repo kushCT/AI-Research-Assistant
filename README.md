@@ -42,8 +42,8 @@ python3 -m venv .venv
 Feature 1 turns a folder of PDFs into one record per physical page:
 
 ```bash
-.venv/bin/python -m research_assistant.ingest pdfs/            # writes data/
-.venv/bin/python -m research_assistant.ingest pdfs/ --out out/
+.venv/bin/python -m research_assistant.ingestion.ingest pdfs/            # writes data/
+.venv/bin/python -m research_assistant.ingestion.ingest pdfs/ --out out/
 ```
 
 It writes `documents.jsonl` (one line per PDF) and `pages.jsonl` (one line per page) and
@@ -66,15 +66,15 @@ Feature 2 cuts pages into chunks (at most 250 words, always an exact slice of on
 They are computed when needed, not stored; this command shows them:
 
 ```bash
-.venv/bin/python -m research_assistant.chunking data/                                  # summary
-.venv/bin/python -m research_assistant.chunking data/ --file 01_text_manual.pdf --page 1
+.venv/bin/python -m research_assistant.retrieval.chunking data/                                  # summary
+.venv/bin/python -m research_assistant.retrieval.chunking data/ --file 01_text_manual.pdf --page 1
 ```
 
 Feature 3 finds the chunks that best match a question, by shared words (BM25). It shows where each
 hit comes from and why it ranked there; it doesn't write answers yet:
 
 ```bash
-.venv/bin/python -m research_assistant.search data/ "How many modules were inspected?"
+.venv/bin/python -m research_assistant.retrieval.search data/ "How many modules were inspected?"
 ```
 
 ## Documentation

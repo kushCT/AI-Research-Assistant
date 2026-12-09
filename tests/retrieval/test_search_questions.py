@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from research_assistant.chunking import chunk_corpus
-from research_assistant.corpus import load_corpus
-from research_assistant.search import BM25Index
+from research_assistant.retrieval.chunking import chunk_corpus
+from research_assistant.storage.corpus import load_corpus
+from research_assistant.retrieval.search import BM25Index
 
-GOLDEN = Path(__file__).resolve().parent / "golden"   # real ingest output of pdfs/
+GOLDEN = Path(__file__).resolve().parents[1] / "golden"   # real ingest output of pdfs/
 
 ANSWERS = {
     # 01: manual

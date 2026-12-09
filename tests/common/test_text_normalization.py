@@ -1,6 +1,6 @@
 """normalize_text is a pure function: test it directly. (Moved unchanged from test_pdf_extractor.py.)"""
 
-from research_assistant.text_normalization import normalize_text
+from research_assistant.common.text_normalization import normalize_text
 
 
 def test_normalize_expands_ligatures():

@@ -44,7 +44,7 @@ Maintain ARCHITECTURE.md, LEARNINGS.md, API.md, TODO.md. Update after each appro
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pytest -q
-.venv/bin/python -m research_assistant.ingest pdfs/
+.venv/bin/python -m research_assistant.ingestion.ingest pdfs/
 ```
 
 ## Important

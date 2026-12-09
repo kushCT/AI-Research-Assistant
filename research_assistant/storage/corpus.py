@@ -12,8 +12,8 @@ import json
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from research_assistant.corpus_writer import DOCUMENTS_FILE, PAGES_FILE
-from research_assistant.models import Document, Page
+from research_assistant.storage.corpus_writer import DOCUMENTS_FILE, PAGES_FILE
+from research_assistant.common.models import Document, Page
 
 
 class CorpusError(Exception):

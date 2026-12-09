@@ -7,9 +7,9 @@ If a later phase changes output on purpose, regenerate them deliberately and rev
 
 from pathlib import Path
 
-from research_assistant.ingest import main
+from research_assistant.ingestion.ingest import main
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = ROOT / "tests" / "golden"
 
 

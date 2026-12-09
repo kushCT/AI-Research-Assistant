@@ -9,7 +9,7 @@
             "name": "Python Debugger: Module",
             "type": "debugpy",
             "request": "launch",
-            "module": "research_assistant.ingest",
+            "module": "research_assistant.ingestion.ingest",
             "args": ["pdfs/"],                        
             "cwd": "${workspaceFolder}",               
             "justMyCode": false    

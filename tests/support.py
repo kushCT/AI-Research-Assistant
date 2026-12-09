@@ -9,11 +9,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from research_assistant.extractor import PageExtractor, RawPage
-from research_assistant.ingest import IngestPipeline, IngestSummary
-from research_assistant.models import Document, Page
-from research_assistant.pypdf_backend import PypdfBackend
-from research_assistant.source_files import SourceFile, find_pdfs
+from research_assistant.ingestion.extractor import PageExtractor, RawPage
+from research_assistant.ingestion.ingest import IngestPipeline, IngestSummary
+from research_assistant.common.models import Document, Page
+from research_assistant.ingestion.pypdf_backend import PypdfBackend
+from research_assistant.ingestion.source_files import SourceFile, find_pdfs
 
 
 # ---- fakes -------------------------------------------------------------------

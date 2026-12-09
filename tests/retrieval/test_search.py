@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from research_assistant.models import Chunk
-from research_assistant.search import BM25Index, main
+from research_assistant.common.models import Chunk
+from research_assistant.retrieval.search import BM25Index, main
 
-GOLDEN = Path(__file__).resolve().parent / "golden"   # real ingest output of pdfs/
+GOLDEN = Path(__file__).resolve().parents[1] / "golden"   # real ingest output of pdfs/
 
 
 def make_chunks(*texts: str) -> list[Chunk]:

@@ -2,8 +2,8 @@
 
 import pytest
 
-from research_assistant.text_normalization import normalize_text
-from research_assistant.tokenization import STOPWORDS, tokenize
+from research_assistant.common.text_normalization import normalize_text
+from research_assistant.retrieval.tokenization import STOPWORDS, tokenize
 
 
 # ---- words and stopwords -----------------------------------------------------------------

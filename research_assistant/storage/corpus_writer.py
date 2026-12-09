@@ -13,7 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Protocol
 
-from research_assistant.models import Document, Page
+from research_assistant.common.models import Document, Page
 
 # File names inside the output folder. Shared with corpus.py, which reads them back.
 DOCUMENTS_FILE = "documents.jsonl"

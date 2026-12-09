@@ -19,8 +19,8 @@ dev = [
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["research_assistant"]
+[tool.setuptools.packages.find]
+include = ["research_assistant*"]   # with its subfolders; not tests/, pdfs/ or data/
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

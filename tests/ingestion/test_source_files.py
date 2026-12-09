@@ -1,9 +1,9 @@
 import re
 from pathlib import Path
 
-from research_assistant.source_files import SourceFile, file_sha256, find_pdfs
+from research_assistant.ingestion.source_files import SourceFile, file_sha256, find_pdfs
 
-PACKAGE = Path(__file__).resolve().parent.parent / "research_assistant"
+PACKAGE = Path(__file__).resolve().parents[2] / "research_assistant"
 
 
 def test_source_file_id_is_hash_of_bytes(tmp_path):
@@ -39,7 +39,7 @@ def test_source_file_is_only_constructed_via_from_path():
     # constructor private, so check that no package code calls SourceFile(...) directly.
     direct_calls = [
         f"{path.name}:{number}: {line.strip()}"
-        for path in PACKAGE.glob("*.py")
+        for path in PACKAGE.rglob("*.py")
         for number, line in enumerate(path.read_text().splitlines(), start=1)
         if re.search(r"\bSourceFile\(", line)
     ]

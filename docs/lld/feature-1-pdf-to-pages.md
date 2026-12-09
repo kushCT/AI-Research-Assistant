@@ -65,7 +65,7 @@ them:
 - **No LLM.** Page text comes only from deterministic code, so quote verification later
   compares the model against the document, not against the model's own transcription.
 
-The command line is `python -m research_assistant.ingest <folder> [--out data]`. The output
+The command line is `python -m research_assistant.ingestion.ingest <folder> [--out data]`. The output
 folder is relative to the current directory. Exit codes: 0 when output was written, 1 when no
 PDF was readable (existing output is kept, LLD D-4), 2 when the input folder does not exist.
 A run that aborts for any other reason prints Python's traceback and exits with Python's default

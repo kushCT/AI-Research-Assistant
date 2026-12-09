@@ -2,8 +2,8 @@
 
 **Status (2026-12-10).** Implemented in steps 3a (`tokenize`), 3b (`BM25Index`) and 3c (search
 command, sample questions), each approved; Feature 3 approved 2026-12-10.
-Code: [tokenization.py](../../research_assistant/tokenization.py),
-[search.py](../../research_assistant/search.py). Decisions here are numbered F3-1, F3-2, …
+Code: [tokenization.py](../../research_assistant/retrieval/tokenization.py),
+[search.py](../../research_assistant/retrieval/search.py). Decisions here are numbered F3-1, F3-2, …
 
 ## 1. What and why
 

@@ -5,9 +5,9 @@ import os
 
 import pytest
 
-from research_assistant import corpus_writer
-from research_assistant.corpus_writer import JsonlCorpusWriter
-from research_assistant.models import Document, Page
+from research_assistant.storage import corpus_writer
+from research_assistant.storage.corpus_writer import JsonlCorpusWriter
+from research_assistant.common.models import Document, Page
 
 
 def _doc(name: str) -> Document:

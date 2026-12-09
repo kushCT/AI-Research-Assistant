@@ -11,7 +11,7 @@ How a chunk is scored: for each question term it contains, add
 - b:     how strongly chunks longer than average are penalised (0 = not at all).
 
 To try it:
-    python -m research_assistant.search data/ "How many modules were inspected?"
+    python -m research_assistant.retrieval.search data/ "How many modules were inspected?"
 """
 
 import argparse
@@ -22,10 +22,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from research_assistant.chunking import chunk_corpus
-from research_assistant.corpus import CorpusError, load_corpus
-from research_assistant.models import Chunk
-from research_assistant.tokenization import tokenize
+from research_assistant.retrieval.chunking import chunk_corpus
+from research_assistant.storage.corpus import CorpusError, load_corpus
+from research_assistant.common.models import Chunk
+from research_assistant.retrieval.tokenization import tokenize
 
 DEFAULT_TOP_K = 5
 DEFAULT_K1 = 1.5   # common defaults; Feature 7 can tune them

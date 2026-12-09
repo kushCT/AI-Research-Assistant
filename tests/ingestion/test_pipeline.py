@@ -8,9 +8,9 @@ decided only by committed documents, laziness, and bugs not disguised as file fa
 import pytest
 from support import FakeBackend, ListSink, ingest, page, write_files
 
-from research_assistant.errors import FailureReason, PdfExtractionError
-from research_assistant.extractor import PageExtractor
-from research_assistant.ingest import (
+from research_assistant.ingestion.errors import FailureReason, PdfExtractionError
+from research_assistant.ingestion.extractor import PageExtractor
+from research_assistant.ingestion.ingest import (
     Duplicate,
     Failed,
     Ingested,
@@ -18,7 +18,7 @@ from research_assistant.ingest import (
     IngestSummary,
     format_report,
 )
-from research_assistant.source_files import find_pdfs
+from research_assistant.ingestion.source_files import find_pdfs
 
 
 def test_one_outcome_per_file_in_order(tmp_path):

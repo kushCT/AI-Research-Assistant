@@ -2,9 +2,9 @@
 
 **Status (2026-12-09).** Implemented in steps 2a (corpus loader), 2b (`chunk_page`) and 2c
 (`chunk_corpus` and the inspect command), each approved; Feature 2 approved 2026-12-09.
-Code: [corpus.py](../../research_assistant/corpus.py),
-[chunking.py](../../research_assistant/chunking.py), `Chunk` in
-[models.py](../../research_assistant/models.py). Decisions here are numbered F2-1, F2-2, …
+Code: [corpus.py](../../research_assistant/storage/corpus.py),
+[chunking.py](../../research_assistant/retrieval/chunking.py), `Chunk` in
+[models.py](../../research_assistant/common/models.py). Decisions here are numbered F2-1, F2-2, …
 
 ## 1. Why chunks
 
@@ -103,7 +103,7 @@ the Feature 9 cache could return answers based on text that is no longer there.
 
 **Chunks are computed in memory, not stored** (F2-4). Chunking is pure and takes milliseconds, so a
 file would only add a second output to keep consistent and stale chunks after a parameter change.
-To look at chunks: `python -m research_assistant.chunking data/ [--file X [--page N]]`.
+To look at chunks: `python -m research_assistant.retrieval.chunking data/ [--file X [--page N]]`.
 
 ## 6. Loading the corpus
 

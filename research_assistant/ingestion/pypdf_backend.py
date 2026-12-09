@@ -16,8 +16,8 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.errors import FileNotDecryptedError, PdfReadError
 
-from research_assistant.errors import FailureReason, PdfExtractionError
-from research_assistant.extractor import RawPage
+from research_assistant.ingestion.errors import FailureReason, PdfExtractionError
+from research_assistant.ingestion.extractor import RawPage
 
 
 class PypdfBackend:

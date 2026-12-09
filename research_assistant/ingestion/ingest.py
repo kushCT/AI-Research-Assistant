@@ -1,8 +1,8 @@
 """Ingest a folder of PDFs into data/documents.jsonl and data/pages.jsonl.
 
 Usage:
-    python -m research_assistant.ingest pdfs/            # writes to data/
-    python -m research_assistant.ingest pdfs/ --out out/
+    python -m research_assistant.ingestion.ingest pdfs/            # writes to data/
+    python -m research_assistant.ingestion.ingest pdfs/ --out out/
 
 Each run rebuilds the output from scratch, so the output depends only on the
 PDFs in the folder (no leftovers from earlier runs).
@@ -22,12 +22,12 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from research_assistant.corpus_writer import CorpusSink, JsonlCorpusWriter
-from research_assistant.errors import FailureReason, PdfExtractionError, describe_failure
-from research_assistant.extractor import PageExtractor
-from research_assistant.models import Document
-from research_assistant.pypdf_backend import PypdfBackend
-from research_assistant.source_files import SourceFile, find_pdfs
+from research_assistant.storage.corpus_writer import CorpusSink, JsonlCorpusWriter
+from research_assistant.ingestion.errors import FailureReason, PdfExtractionError, describe_failure
+from research_assistant.ingestion.extractor import PageExtractor
+from research_assistant.common.models import Document
+from research_assistant.ingestion.pypdf_backend import PypdfBackend
+from research_assistant.ingestion.source_files import SourceFile, find_pdfs
 
 
 # ---- outcomes: what happened to one file -------------------------------------
