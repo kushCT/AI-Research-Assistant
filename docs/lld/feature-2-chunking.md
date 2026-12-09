@@ -1,7 +1,7 @@
 # Design: Feature 2, pages → chunks
 
 **Status (2026-12-09).** Implemented in steps 2a (corpus loader), 2b (`chunk_page`) and 2c
-(`chunk_corpus` and the inspect command), each approved; Feature 2 final approval pending.
+(`chunk_corpus` and the inspect command), each approved; Feature 2 approved 2026-12-09.
 Code: [corpus.py](../../research_assistant/corpus.py),
 [chunking.py](../../research_assistant/chunking.py), `Chunk` in
 [models.py](../../research_assistant/models.py). Decisions here are numbered F2-1, F2-2, …

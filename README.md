@@ -16,7 +16,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 | # | Feature | Status |
 |---|---|---|
 | 1 | PDF → pages (extraction, normalization, content-addressed ids) | Done ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
-| 2 | Chunking (page slices with exact offsets) | Working ([design](docs/lld/feature-2-chunking.md)) |
+| 2 | Chunking (page slices with exact offsets) | Done ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Planned |
 | 4 | Answer generation (OpenAI) | Planned |
 | 5 | Answer verification | Planned |

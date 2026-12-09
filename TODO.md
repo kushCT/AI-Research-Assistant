@@ -4,7 +4,7 @@
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
 | 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Done, approved 2026-12-09** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
-| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | **Implemented (2a–2c approved); final approval pending** ([design](docs/lld/feature-2-chunking.md)) |
+| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | **Done, approved 2026-12-09** ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |

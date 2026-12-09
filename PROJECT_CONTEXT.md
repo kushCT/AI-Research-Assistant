@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-09
-> **Current milestone:** Feature 2 — Chunking (implemented, final approval pending)
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. Feature 2 (chunking) implemented in steps 2a–2c, each approved; final approval pending (branch `feature-2-chunking`). Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Feature 3 — Keyword retrieval (BM25), design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -200,7 +200,7 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 
 ## 5b. Implemented Feature — Feature 2: pages → chunks
 
-**Status:** 2a–2c approved 2026-12-09; final approval pending. Design:
+**Status:** Approved 2026-12-09. Design:
 `docs/lld/feature-2-chunking.md` (decisions F2-1…F2-5); signatures: `API.md`. 42 tests.
 
 - **Rule (F2-1, ARCHITECTURE D9):** a chunk is an exact slice of one page,
@@ -353,7 +353,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
 | 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Done, approved 2026-12-09 |
-| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Implemented; final approval pending |
+| 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Done, approved 2026-12-09 |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
@@ -433,10 +433,10 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 2a: `load_corpus` and consistency checks | Done, approved |
 | 2b: `Chunk`, `chunk_page` | Done, approved |
 | 2c: `chunk_corpus`, inspect command | Done, approved |
-| 2d: docs | Done, pending review |
-| Feature 2 final approval | Next |
+| 2d: docs | Done |
+| Feature 2 final approval | Given 2026-12-09 |
 
-**Do not start Feature 3 until the user explicitly approves Feature 2.**
+Feature 3 starts with a design for approval; no code before that.
 
 ### Open questions
 
@@ -468,7 +468,7 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 
 ### Immediate next action
 
-Get Feature 2's final approval, merge `feature-2-chunking` into `main`, then start the Feature 3 (BM25) design: tokenization (hyphens, case, numbers like "2.5 kW"), index build from `chunk_corpus`, ranking, duplicate overlapping chunks.
+Start the Feature 3 (BM25) design and present it for approval before writing code: tokenization (hyphens, case, numbers like "2.5 kW"), index build from `chunk_corpus`, ranking, duplicate overlapping chunks.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -702,9 +702,9 @@ Append a short entry after each substantial working session.
 
 **Tests run and results:** 92 passed, also with `-X dev -W error`.
 
-**Next session's first task:** Feature 2 final approval, merge, then the Feature 3 (BM25) design.
+**Next session's first task:** The Feature 3 (BM25) design. Ask what the real PDFs look like.
 
-**User approval / feature status:** 2a–2c approved; 2d docs pending review.
+**User approval / feature status:** Feature 2 approved 2026-12-09; merged into `main` (branch `feature-2-chunking` kept at the user's request).
 
 ### Session template
 
