@@ -6,7 +6,7 @@
 >
 > **Last updated:** 2026-12-09
 > **Current milestone:** Feature 1 — PDF → pages
-> **Project status:** Feature 1 Phases 1 (class-based restructure) and 2 (safe publishing, reduced scope) implemented and approved; Phase 3 approved, not implemented. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented and approved, 2 and 3 in reduced scope; Feature 1 final approval pending. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -65,7 +65,7 @@ For every feature:
 The project currently uses:
 
 - Python ≥ 3.11 (local environment: 3.13.5 in `.venv/`), package `research_assistant/`
-- pypdf for PDF extraction
+- pypdf for PDF extraction, installed as `pypdf[crypto]` (adds `cryptography` for AES-encrypted PDFs)
 - pytest for testing; fpdf2 (test-only) to generate PDFs inside tests
 - JSONL for storing extracted document and page records
 
@@ -94,7 +94,7 @@ AI-Research-assistant/
 │   ├── corpus_writer.py       # CorpusSink Protocol, JsonlCorpusWriter
 │   └── ingest.py              # IngestPipeline, outcomes, IngestSummary, report, CLI (composition root)
 │
-├── tests/                     # 43 tests; support.py (fakes), golden/ (snapshot of output)
+├── tests/                     # 50 tests; support.py (fakes), golden/ (snapshot of output)
 ├── docs/lld/                  # Feature 1 LLD + technical notes
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
@@ -109,7 +109,7 @@ Inspect the actual repository before assuming the structure has not changed.
 ### Current data flow
 
 ```text
-pdfs/*.pdf  (top level, lowercase .pdf, sorted by file name)
+pdfs/*.pdf  (top level, .pdf in any case, sorted by file name)
    |
    v
 find_pdfs() -> SourceFile.from_path()     source_files.py  (SHA-256 doc_id, once)
@@ -137,8 +137,8 @@ Numbers are feature numbers from `TODO.md`. Built so far: **1**.
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
-**Status:** Phases 1 and 2 approved 2026-12-09; Phase 3 approved, not implemented.
-**43 tests passing.** Design: `docs/lld/feature-1-pdf-to-pages.md` (decisions LLD D-1…D-12);
+**Status:** Phases 1, 2 and 3 implemented and approved 2026-12-09; Feature 1 final approval pending.
+**50 tests passing.** Design: `docs/lld/feature-1-pdf-to-pages.md` (decisions LLD D-1…D-12);
 signatures: `API.md`.
 
 ### `models.py`
@@ -154,23 +154,25 @@ pages are kept).
 
 ### Modules
 
-- `errors.py`: `FailureReason` (`UNREADABLE_FILE`, `NOT_A_PDF`, `PASSWORD`) and
+- `errors.py`: `FailureReason` (`UNREADABLE_FILE`, `NOT_A_PDF`, `PASSWORD`, `NO_PAGES`) and
   `PdfExtractionError(reason, file_name, detail)`.
 - `text_normalization.py`: `normalize_text` — NFKC, remove NUL, collapse spaces/tabs, trim
   line ends, at most one blank line, strip.
-- `source_files.py`: `find_pdfs`, `file_sha256` (64 KiB blocks), `SourceFile` created only via
+- `source_files.py`: `find_pdfs` (any-case `.pdf`, sorted by exact name), `file_sha256` (64 KiB blocks), `SourceFile` created only via
   `from_path`, so its `doc_id` always comes from the file's bytes (LLD D-2; a test enforces it).
 - `extractor.py`: `PdfBackend` / `OpenPdf` Protocols; `PageExtractor` turns `RawPage`s into
   normalized `Page`s lazily, keeping per-page errors.
-- `pypdf_backend.py`: opens PDFs (empty-password encryption OK), translates pypdf errors,
-  reads page labels (malformed table → `1, 2, 3…`), catches per-page failures.
+- `pypdf_backend.py`: opens PDFs (empty-password RC4/AES OK), translates pypdf errors,
+  loads the page list inside the translation boundary (`_count_pages`: broken → `NOT_A_PDF`,
+  0 → `NO_PAGES`), reads page labels (malformed table → `1, 2, 3…`), catches per-page failures.
 - `corpus_writer.py`: `JsonlCorpusWriter` — per-document unit of work (pending pages kept in
   memory, discarded on failure); publishes sorted-key JSONL only on a clean exit with at least
   one document, via hidden `.tmp` files and `os.replace`, so a failed write keeps the old
   output (byte-identical output for identical input).
 - `ingest.py`: `IngestPipeline(extractor, sink)` yields `Ingested | Duplicate | Failed` per file;
   duplicates detected by `doc_id` before parsing (first by file name is kept); `IngestSummary`
-  and `format_report`; `main()` wires the concrete classes.
+  and `format_report` (empty and failed pages under separate headings); `main()` wires the
+  concrete classes.
 - CLI: `python -m research_assistant.ingest <folder> [--out data]`. Exit codes: 0 written,
   1 no readable PDFs (nothing written), 2 folder not found. An unexpected crash prints a
   traceback and also exits 1 (exit code 3 deferred, LLD D-8).
@@ -183,9 +185,10 @@ compares output and report byte-for-byte with `tests/golden/`. Coverage: normali
 numbering and labels, empty and failed pages, hashing, corrupt/encrypted/unreadable files,
 ordering, duplicates (never extracted; per-run state), unit-of-work rollback, report, CLI,
 safe publishing (old output survives a failed write; no temp files left; a test pins the
-two-file limitation).
+two-file limitation), broken page lists and 0-page PDFs (`corrupt_pdf` helper), AES-128/256,
+any-case `.pdf`, failed vs empty pages in the report.
 
-Verified: **43 passed** (2026-12-09), also with `-X dev -W error`; CI runs on every push.
+Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on every push.
 
 ## 6. Test PDF Dataset
 
@@ -281,13 +284,14 @@ Feature 1's own design decisions (restructure phases, hashing once, 0-page PDFs,
 
 ### Known bugs
 
-1. Uppercase `.PDF` files are silently skipped. *Fix: Phase 3.*
+1. ~~Uppercase `.PDF` files are silently skipped.~~ **Fixed 2026-12-09 (Phase 3).**
 2. ~~If no PDF is readable, existing `data/` files are left in place.~~ Kept on purpose (LLD D-4).
 3. ~~`documents.jsonl` and `pages.jsonl` are not written atomically; an abort during the write can leave partial files.~~ **Fixed 2026-12-09 (Phase 2):** temp files + `os.replace`. Remaining gap: Limitation 14.
 4. ~~Duplicates are fully extracted before being discarded.~~ **Fixed 2026-12-09:** hashed before parsing.
-5. The report prints "1 pages". *Fix: Phase 3.*
-6. Confirmed: an unencrypted PDF with a broken page tree raises an untranslated pypdf error from `_PypdfDocument` (`len(reader.pages)`), crashing the run. *Fix: Phase 3.*
-7. AES-encrypted PDFs fail because `cryptography` is not installed. *Fix: Phase 3 (`pypdf[crypto]`, LLD D-5).*
+5. The report prints "1 pages". *Deferred (cosmetic; would regenerate the golden report).*
+6. ~~A PDF with a broken page tree raises an untranslated pypdf error, crashing the run.~~ **Fixed 2026-12-09 (Phase 3):** page list loaded inside the translation boundary.
+7. ~~AES-encrypted PDFs fail because `cryptography` is not installed.~~ **Fixed 2026-12-09 (Phase 3):** `pypdf[crypto]`. (AES-256 crashed the run; AES-128 was stored as empty pages blamed on OCR.)
+8. 0-page PDFs were ingested silently as "0 pages". **Fixed 2026-12-09 (Phase 3):** fail with "no pages found" (LLD D-3).
 
 ### Limitations
 
@@ -302,10 +306,12 @@ Feature 1's own design decisions (restructure phases, hashing once, 0-page PDFs,
 9. Mid-sentence line breaks are preserved; relevant to quote verification (Feature 5).
 10. Only the top level of the input folder is scanned.
 11. Long documents: every run re-extracts everything (synthetic 300-page PDF ≈ 0.4 s; real files likely 5–20× slower per page), with no progress output.
-12. A page whose extraction crashed is recorded (`failed_pages`) but the report lists it with blank pages. *Separate line: Phase 3.*
+12. ~~A page whose extraction crashed is listed with blank pages.~~ **Fixed 2026-12-09 (Phase 3):** separate "failed to extract" heading. The report shows page numbers only, not the error message.
 13. All committed pages are held in memory until the end of the run. *Streaming deferred until a real pile is measured to need it (TODO).*
 14. The two output files are replaced one after the other, not as one transaction: a crash between the two renames leaves new pages with old documents (LLD D-6; pinned by a test). Feature 2 should check they agree on load.
 15. Nothing prevents two ingest runs writing the same output folder (lock deferred, LLD D-7). A power cut shortly after a run can lose the newest output (`fsync` withdrawn, LLD D-9; re-run ingest).
+16. A pypdf error we haven't seen yet can still crash the run (loudly); the full translation table is deferred. An encrypted PDF with a broken page list is reported as "encrypted with a password"; a file deleted mid-run as "not a readable PDF".
+17. Mixed-case names sort uppercase first, which also decides which duplicate is kept.
 
 Do not fix all these limitations immediately. Evaluate them when they become relevant to the product requirements.
 
@@ -315,7 +321,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
-| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Phases 1–2 approved; Phase 3 pending |
+| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Phases 1–3 approved; final approval pending |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Pending |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
@@ -357,6 +363,9 @@ Update this section after meaningful learning sessions.
 | Result objects | Introduced | `Ingested / Duplicate / Failed` with `match` |
 | Git / GitHub / CI | Introduced | First push; Actions matrix |
 | Atomic publish (temp file + `os.replace`) | Introduced | Same-folder rule explained; why atomic-per-file ≠ atomic-per-pair. Exercise on the old `"w"` open not yet answered |
+| Lazy parsing and where errors surface | Introduced | Bug 6: pypdf parses the page list on first `reader.pages` access |
+| Silent vs loud failures | Introduced | AES-128 (silent wrong data) vs AES-256 (crash) |
+| Reproduce first, test fails for the right reason | Introduced | Used for every Phase 3 fix |
 | Evaluating safeguards ("problems we have") | Discussed | User challenged the original Phase 2 plan and drove the re-evaluation; scope reduced to one real bug |
 | Chunking strategies | Not started | Feature 2 |
 | BM25 / keyword retrieval | Not started | Feature 3 |
@@ -377,8 +386,8 @@ Update statuses based on what the user can explain independently, not merely wha
 | Code review fixes 1–3 (per-run `kept`, per-page error test, unknown outcome) | Done |
 | First GitHub push + CI | Done |
 | Phase 2: safe publishing (reduced scope; rest deferred, see TODO) | Done, approved 2026-12-09 |
-| Phase 3: robustness (crypto, error translation, 0 pages, `.PDF`, report wording) | Next: re-evaluate scope, plan, then approval |
-| Feature 1 final approval | Pending |
+| Phase 3: robustness (reduced scope: bug 6, 0 pages, `.PDF`, AES, failed pages; rest deferred, see TODO) | Done, approved 2026-12-09 |
+| Feature 1 final approval | Next |
 
 The old `pdf_extractor.py` function-by-function deep-dive is superseded: that module no longer exists.
 
@@ -401,11 +410,16 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 - In `_ingest_one`, which context manager exits first when a page raises, and why must the document not be committed?
 - Why does `run()` yield an outcome only after `_ingest_one` returns?
 - Why did making `kept` a local variable fix the "duplicate of itself" bug?
+- Broken-page-list run: the good PDF was lost from the run, but old `data/` survived. Which Phase 2 change made the second part true?
+- Why does `_count_pages` raise `NO_PAGES` itself instead of letting the pipeline skip `num_pages == 0`?
+- `test_find_pdfs_accepts_any_case_of_the_extension`: which wrong implementation does `x.pdf.txt` catch, and which does `y.pdfx` catch?
+- Before 3c, which line of our code turned the AES-128 decryption failure into an empty page instead of an error?
+- Why is a failed page still stored in `pages.jsonl` (with empty text) instead of being left out?
 - In the old `_write_jsonl`, which line destroyed the previous output, and at what moment? (Not the `write` call.)
 
 ### Immediate next action
 
-Re-evaluate Phase 3 the same way as Phase 2 (what problem, do we have it, simpler alternative, trigger), then plan it and present it for approval before writing code.
+Ask the user for Feature 1 final approval (review the whole feature against its LLD; open exercises in §11). Feature 2 (chunking) starts only after that, with its design first (TODO: tables, headings, contextual chunking, the two-file consistency check).
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -575,6 +589,40 @@ Append a short entry after each substantial working session.
 **Next session's first task:** Re-evaluate and plan Phase 3.
 
 **User approval / feature status:** Phase 2 code approved; docs pending review. Feature 1 not yet complete.
+
+### 2026-12-09 (Phase 3)
+
+**Feature / topic:** Feature 1 Phase 3, re-evaluated and reduced; implemented in four steps (3a–3d)
+
+**What was completed:**
+- Experiments on the real CLI: broken `/Kids` crashed the run; a 0-page PDF passed silently; `B.PDF` was ignored; AES-256 crashed the run and AES-128 was stored as empty pages blamed on OCR (AES files built with `cryptography`, ingested without it).
+- 3a: `_count_pages` loads the page list inside the translation boundary (bug 6 → `NOT_A_PDF`); 0 pages → new `NO_PAGES`.
+- 3b: `find_pdfs` uses `iterdir()` + `suffix.lower()` (glob's `case_sensitive` needs Python 3.12).
+- 3c: `pypdf[crypto]` in `pyproject.toml`; `encrypt_pdf` takes an `algorithm`. No production code changed.
+- 3d: `format_report` lists failed pages under their own heading.
+- Each step test-first; 7 new tests; `corrupt_pdf` test helper. Golden test unchanged throughout.
+- Docs: LLD, technical notes, API, ARCHITECTURE (D7, D8), LEARNINGS, TODO, PROJECT_CONTEXT.
+
+**Concepts learned:**
+- Lazy parsing moves where errors surface; silent failures outrank loud ones; reproduce before fixing.
+
+**Questions still unresolved:**
+- See §11 (five new exercises from 3a–3d).
+
+**Technical decisions made:**
+- Deferred: "1 page" wording (golden churn), full translation table with `UNSUPPORTED`/`MISSING_DEPENDENCY`, error messages per failed page. Not done: "cannot read file" for files deleted mid-run. Approved by the user.
+- `cryptography` unpinned (pypdf requires `>=3.1`).
+
+**Files changed:**
+- `research_assistant/errors.py`, `pypdf_backend.py`, `source_files.py`, `ingest.py`; `pyproject.toml`
+- `tests/support.py`, `conftest.py`, `test_extraction.py`, `test_ingest.py`, `test_source_files.py`, `test_pipeline.py`
+- `docs/lld/feature-1-pdf-to-pages.md`, `docs/lld/LLD_TECHNICAL_NOTES.md`, `API.md`, `ARCHITECTURE.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 50 passed, also with `-X dev -W error`; golden test unchanged.
+
+**Next session's first task:** Feature 1 final approval, then the Feature 2 design.
+
+**User approval / feature status:** 3a–3d approved; Phase 3 docs pending review. Feature 1 final approval pending.
 
 ### Session template
 

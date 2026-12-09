@@ -3,7 +3,7 @@
 ## Features
 | # | Feature | Concept | Needs LLM API | Status |
 |---|---|---|---|---|
-| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Phases 1–2 approved; Phase 3 approved, not implemented** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
+| 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Phases 1–3 implemented and approved; final approval pending** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Pending |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
@@ -68,18 +68,27 @@ needed to understand it on its own** (contextual chunking).
   (skip files whose `doc_id` is already in `documents.jsonl`). Measured 2026-12-08:
   synthetic 300-page text PDF ≈ 0.4 s; real PDFs likely 5–20× slower per page.
 - No progress output during long runs.
-- Extraction errors on a page are recorded (`failed_pages`) but the report still lists
-  them with blank pages. Separate line in Feature 1 Phase 3.
-- Confirmed gap: an unencrypted PDF with a broken page tree raises an untranslated pypdf
-  error from `_PypdfDocument` (`len(reader.pages)`), crashing the run. Fix in Phase 3.
+- Mixed-case names sort uppercase first, which also decides which duplicate is kept
+  ("B.PDF" is kept over an identical "a.pdf").
+- An encrypted PDF with a broken page list is reported as "encrypted with a password".
+- A file deleted mid-run is reported as "not a readable PDF" (`detail` shows the cause).
 
-## Feature 1 remaining phases (see LLD §10)
+## Feature 1 phases (see LLD §10)
 - ~~**Phase 2:**~~ Done 2026-12-09, reduced scope: temp files + `os.replace`, cleanup on
   failure. Fixed bug 3.
-- **Phase 3:** `pypdf[crypto]` for AES, translate all library errors (broken page tree,
-  missing library), 0-page PDFs fail, failed pages reported separately, accept `.PDF`,
-  "1 page" not "1 pages".
+- ~~**Phase 3:**~~ Done 2026-12-09, reduced scope: broken page list translated (bug 6),
+  0-page PDFs fail, any-case `.pdf` (bug 1), `pypdf[crypto]` for AES (bug 7), failed pages
+  reported separately.
+- **Feature 1 final approval:** pending.
 - Before Feature 4: set `OPENAI_API_KEY` in your shell profile (never in code or chat).
+
+## Deferred from Phase 3 (each with its trigger)
+- **"1 page" not "1 pages"** (bug 5). Cosmetic; changes the golden report. Trigger: the
+  golden snapshot is regenerated for a real reason.
+- **Full ordered translation table** with `UNSUPPORTED` and `MISSING_DEPENDENCY` reasons
+  (notes §3.2). Trigger: a real PDF raises a library error we don't translate.
+- **Error message per failed page in the report** (`Ingested` keeps only page numbers).
+  Trigger: a failed page needs debugging.
 
 ## Deferred from Phase 2 (each with the trigger that would make it necessary)
 - **Streaming writer + file-handle reading + `pages()`-after-close guard + `tracemalloc`

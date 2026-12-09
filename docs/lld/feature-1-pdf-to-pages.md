@@ -1,10 +1,9 @@
 # Low-Level Design: Feature 1, PDF → pages
 
-**Status (2026-12-09).** This design is approved. Phase 1 (the restructure) and Phase 2 (safe
-publishing, reduced in scope on 2026-12-09, see §10) are implemented and approved; Phase 3 is
-approved but not implemented. Behaviour that only exists from Phase 3 is marked *(Phase 3)*;
-behaviour designed but postponed until a measured need is marked *(deferred)*; everything else
-describes the code as it is today.
+**Status (2026-12-09).** This design is approved. All three phases are implemented: Phase 1
+(the restructure), Phase 2 (safe publishing) and Phase 3 (robustness); Phases 2 and 3 were
+reduced in scope on 2026-12-09 (§10). Behaviour designed but postponed until a measured need is
+marked *(deferred)*; everything else describes the code as it is today.
 
 Exact signatures, algorithms, the full exception mapping, edge cases and test cases are in
 [LLD_TECHNICAL_NOTES.md](LLD_TECHNICAL_NOTES.md). If the two documents disagree, this one wins
@@ -33,8 +32,7 @@ phases (§10). Memory growth is deliberately deferred until a real pile shows it
 ## 2. Scope and requirements
 
 The input is a folder. Every PDF directly inside it (not in subfolders) is processed in
-file-name order; *(Phase 3)* the extension check becomes case-insensitive so `REPORT.PDF` is
-included. Each document is identified by the SHA-256 hash of its bytes, its `doc_id`: renaming
+file-name order; the extension is matched in any case, so `REPORT.PDF` is included. Each document is identified by the SHA-256 hash of its bytes, its `doc_id`: renaming
 a file keeps its identity, changing a single byte gives it a new one. Files with identical bytes
 are detected by hash before any parsing, and only the one whose name sorts first is kept.
 
@@ -42,12 +40,12 @@ For each document we produce one page record per physical page, in order, includ
 no text (blank or scanned). Dropping those would leave gaps in the page numbering and hide the
 fact that a document needs OCR. Each page carries both its physical number and the label printed
 on it, read from the PDF's page-label table when one exists. PDFs encrypted only to restrict
-printing or copying (an empty open password) must open; *(Phase 3)* this includes AES
-encryption, which needs the `cryptography` library.
+printing or copying (an empty open password) must open; this includes AES encryption, which
+needs the `cryptography` library (installed through `pypdf[crypto]`, LLD D-5).
 
 The run ends with a report: which documents were ingested, which files were duplicates, which
-failed and why, which pages had no text, and *(Phase 3)* which pages failed to extract, listed
-separately from pages that are simply empty.
+failed and why, which pages had no text, and which pages failed to extract, listed separately
+from pages that are simply empty.
 
 The design must also guarantee some qualities, and most of this document exists to deliver
 them:
@@ -177,7 +175,7 @@ numbers its front matter i–iii; the scanned page shows how an empty page is ke
 
 `page_number` is the page's identity. `page_label` is what a human sees printed, and it is
 reported exactly as the PDF states it, never "corrected" from the table of contents. Every page
-carries its own `doc_id` and `file_name`, so a page never needs a lookup to be cited. *(Phase 3)*
+carries its own `doc_id` and `file_name`, so a page never needs a lookup to be cited.
 `num_pages` is always at least 1, because a PDF with no pages fails (LLD D-3).
 
 Some objects exist only during a run. A backend yields **raw pages**: number, label, unnormalized
@@ -227,8 +225,8 @@ Take a folder with four files: `a.pdf` (a good 3-page document), `b.pdf` (a byte
 
 `main` lists the PDFs in name order, opens the writer and asks the pipeline for outcomes one at a
 time. For `a.pdf`, the pipeline hashes the file in 64 KiB blocks; the `doc_id` is new, so the
-backend opens the PDF, decrypts it if needed and, *(Phase 3)* before any page is read, loads the
-page list and checks it isn't empty. Pages then flow one at a time from backend to extractor to
+backend opens the PDF, decrypts it if needed and, before any page is read, loads the page list
+and checks it isn't empty. Pages then flow one at a time from backend to extractor to
 writer. When the last page is written the document commits, the pipeline records "this `doc_id`
 is kept as `a.pdf`", and `main` receives `Ingested`.
 
@@ -251,14 +249,18 @@ Failures are handled at three levels, and the rule behind them is to give up on 
 possible without hiding anything.
 
 **A bad page** is absorbed. Its text becomes empty, the rest of the document is kept, and the
-page is counted as failed rather than empty, so a crash is never mistaken for a blank page.
-*(Phase 3: the report lists failed and empty pages separately; until then both appear under
-"no text".)*
+page is counted as failed rather than empty, so a crash is never mistaken for a blank page. The
+report lists the two under separate headings.
 
 **A bad file** becomes a `Failed` outcome with a reason, and the run continues. The reasons are:
-the file cannot be read (permissions, or it vanished mid-run); it is not a readable PDF (not a
-PDF, empty, truncated or *(Phase 3)* a broken page list); it needs a password we don't have; and
-*(Phase 3)* it uses an unsupported feature, needs a library that isn't installed, or has no pages.
+the file cannot be read (permissions); it is not a readable PDF (not a PDF, empty, truncated, or
+a broken page list); it needs a password we don't have; or it has no pages (LLD D-3).
+
+pypdf is lazy: it parses the page list the first time `reader.pages` is touched, so where an
+error surfaces depends on when the code first asks, not on where the damage is in the file. The
+backend therefore loads the page list inside its translation boundary, before anything is handed
+out. Before Phase 3 that first touch happened outside it, and a broken page list crashed the whole
+run (bug 6).
 
 **Anything else aborts the run**: a bug in our code, a full disk, an interrupt. These are not any
 file's fault, so turning them into "this PDF is broken" would be a false diagnosis. Nothing is
@@ -278,13 +280,17 @@ reported as a corrupt file.
 The choice between catching specific and broad exceptions follows one rule. Where the handler
 states a diagnosis ("not a readable PDF"), catch only the exceptions that really mean that. Where
 a failure is confined to one page and no diagnosis is claimed, a broad catch is acceptable,
-because the ways a malformed page can fail cannot all be listed. A missing library is the
-exception to the exception: it is not a page problem, so *(Phase 3)* it fails the whole file with
-a clear message instead of silently producing empty pages.
+because the ways a malformed page can fail cannot all be listed. A missing library is not a page
+problem, though: without `cryptography`, every page of an AES file failed and the file looked
+scanned. The fix chosen was to make the library a declared dependency (LLD D-5), so it cannot be
+missing in a correct install. *(deferred)* Translating pypdf's `DependencyError` into its own
+reason, and a full ordered translation table, wait until a real PDF raises a library error we
+don't handle (see the technical notes, §3.2).
 
 Two situations around the source files are handled deliberately. If a file is deleted after
-hashing but before opening, the run continues with that file failed; today the message wrongly
-says "not a readable PDF", and *(Phase 3)* the full error mapping reports "cannot read file". If a
+hashing but before opening, the run continues with that file failed; the message says "not a
+readable PDF" while `detail` shows the real cause ("No such file or directory"). Reporting
+"cannot read file" instead was judged not worth the change (§10). If a
 file is edited between hashing and parsing, its `doc_id` describes the old bytes while the text
 comes from the new ones. Detecting this would mean reading every file twice, so it is an accepted
 risk (LLD D-10).
@@ -355,8 +361,10 @@ the file has closed). Trigger: a real ingest run that is measurably slow or memo
 
 The first thing to trust is that nothing changes by accident. A golden test ingests the sample
 PDFs and compares both output files and the report, byte for byte, with a snapshot captured before
-the restructure. It must pass unchanged through Phases 1 and 2; Phase 3 changes the report on
-purpose, so its snapshot is regenerated deliberately and the difference reviewed.
+the restructure. It passed unchanged through all three phases: Phase 3's report change only
+affects failed pages, which the sample PDFs don't have, and the "1 page" wording fix that would
+have changed it was deferred. When the report wording does change, the snapshot is regenerated
+deliberately and the difference reviewed.
 
 The pipeline's promises are tested with a fake backend and an in-memory sink, because those tests
 need precise control over failures: a duplicate is never opened, a failure on page 2 leaves
@@ -394,10 +402,18 @@ not have yet, so the scope was reduced to the one real bug: publish through temp
 two-file gap. Only `corpus_writer.py` and its tests changed. Output and report are unchanged
 (golden test). The rest is *(deferred)* with a trigger each (§8, §11).
 
-**Phase 3, robustness: approved.** Add `cryptography` via `pypdf[crypto]` (LLD D-5); translate every
-library error, including missing libraries and broken page lists; treat 0-page PDFs as failed (LLD
-D-3); report failed pages separately from empty pages; accept `.PDF`; print "1 page" rather than "1
-pages". These change the report on purpose.
+**Phase 3, robustness: implemented and approved 2026-12-09.** Re-evaluated the same way as Phase 2,
+with experiments on the real CLI first. Implemented, each test-first: the page list is loaded
+inside the translation boundary (bug 6: a broken page list crashed the whole run) and 0-page PDFs
+fail with "no pages found" (LLD D-3; they used to pass silently as "0 pages"); the extension is
+matched in any case (`.PDF` was skipped silently); `pypdf[crypto]` (LLD D-5; AES-256 crashed the
+run and AES-128 was stored as empty pages blamed on OCR, both reproduced before the fix); failed
+pages are reported under their own heading. The golden test is unchanged.
+Deferred: the "1 page" wording (it would force regenerating the golden snapshot for a cosmetic
+change; do it when the snapshot changes for a real reason); a full ordered translation table with
+`UNSUPPORTED` and `MISSING_DEPENDENCY` reasons (trigger: a real PDF raises a library error we don't
+translate). Not done: reporting a file deleted mid-run as "cannot read file" (rare; `detail`
+already shows the cause).
 
 ## 11. Architectural decisions and known limitations
 
@@ -410,19 +426,21 @@ of citation, two page numbers, SHA-256 identity, keeping empty pages, determinis
 JSONL rebuilt each run, failure isolation, pypdf). The duplicate check before parsing was
 implemented and approved on 2026-12-09.
 
-- **LLD D-1, restructure into these components in three phases.** Approved 2026-12-09. Phase 1
-  implemented and approved.
+- **LLD D-1, restructure into these components in three phases.** Approved 2026-12-09. All three
+  phases implemented and approved 2026-12-09; Phases 2 and 3 reduced in scope (§10).
 - **LLD D-2, hash each file once, through `SourceFile`.** Confirmed 2026-12-09; implemented in
   Phase 1. It replaces the earlier approved choice of hashing twice so a caller could never pass a
   wrong `doc_id`: `SourceFile` keeps that guarantee by only being created from the file's bytes.
   Python cannot make a constructor private, so a test checks no code calls it directly.
 - **LLD D-3, a PDF with no pages fails** ("no pages found") instead of being ingested with a
-  warning, because it contributes nothing and accepting it silently hides that. Confirmed; Phase 3.
+  warning, because it contributes nothing and accepting it silently hides that. Confirmed;
+  implemented in Phase 3.
 - **LLD D-4, keep existing output when nothing is readable** (exit 1) rather than clearing it.
   Losing yesterday's good output because today's folder was wrong is worse than output that doesn't
   match the folder. Confirmed; current behaviour, preserved by Phase 2 (tested).
 - **LLD D-5, add `cryptography` through `pypdf[crypto]`**, because AES-encrypted PDFs are common and
-  otherwise crash the run or come out empty. Approved; Phase 3.
+  otherwise crash the run or come out empty. Approved; implemented in Phase 3. `cryptography` has
+  no upper version bound (pypdf requires only `>=3.1`); it doesn't affect unencrypted text.
 - **LLD D-6, accept that the two output files are not replaced as one transaction** (§8). Each
   `os.replace` is atomic; the pair is not. A failure or crash between them leaves a new
   `pages.jsonl` with the old `documents.jsonl`, and the first replacement cannot be rolled back.
@@ -465,4 +483,6 @@ mid-sentence line breaks stay in the text; near-duplicates aren't detected; prin
 disagree with the document's own table of contents; only the top level of the folder is scanned;
 the two output files are not replaced as one transaction (LLD D-6); memory grows with the pile's
 total text; a power cut can lose the newest output; nothing stops two runs writing the same output
-folder; an unexpected abort exits with 1, like "no readable PDFs".
+folder; an unexpected abort exits with 1, like "no readable PDFs"; a library error we haven't seen
+yet can still crash the run (loudly, with a traceback); an encrypted PDF that also has a broken page
+list is reported as "encrypted with a password"; the report says "1 pages".

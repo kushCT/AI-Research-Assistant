@@ -4,9 +4,9 @@ Implementation detail for [feature-1-pdf-to-pages.md](feature-1-pdf-to-pages.md)
 contracts, the exception mapping, algorithms, edge cases and test cases. The design reasoning
 lives in the main LLD and is not repeated here. If the two disagree, the main LLD wins.
 
-Every item is marked **[P1]** or **[P2]** (implemented and approved), **[P3]** (approved, not
-implemented) or **[deferred]** (designed, postponed until a measured need; see main LLD §8 and
-§10). Decision IDs refer to the main LLD's §11.
+Every item is marked **[P1]**, **[P2]** or **[P3]** (the phase that implemented it; all approved)
+or **[deferred]** (designed, postponed until a measured need; see main LLD §8 and §10). Decision IDs
+refer to the main LLD's §11.
 
 ---
 
@@ -18,9 +18,9 @@ class FailureReason(Enum):
     UNREADABLE_FILE = "cannot read file"
     NOT_A_PDF = "not a readable PDF"
     PASSWORD = "encrypted with a password"
-    # [P3] UNSUPPORTED = "uses an unsupported PDF feature"
-    # [P3] MISSING_DEPENDENCY = "needs a library that isn't installed"
-    # [P3] NO_PAGES = "no pages found"                       (LLD D-3)
+    NO_PAGES = "no pages found"                              # [P3] LLD D-3
+    # [deferred] UNSUPPORTED = "uses an unsupported PDF feature"
+    # [deferred] MISSING_DEPENDENCY = "needs a library that isn't installed"
 
 def describe_failure(file_name: str, reason: FailureReason, detail: str = "") -> str
     # "<file_name>: <reason.value>" + (" (<detail>)" if detail else "")
@@ -35,8 +35,9 @@ class PdfExtractionError(Exception):
 
 ### `source_files.py` [P1]
 ```python
-def find_pdfs(folder: Path) -> list[Path]   # top level, glob("*.pdf"), sorted by name
-                                            # [P3] suffix.lower() == ".pdf"
+def find_pdfs(folder: Path) -> list[Path]   # top level, sorted by name (case-sensitive order)
+                                            # [P3] iterdir() + suffix.lower() == ".pdf"
+                                            # (glob's case_sensitive=False needs Python 3.12)
 def file_sha256(path: Path) -> str          # 64 KiB blocks; raises OSError
 
 @dataclass(frozen=True)
@@ -145,14 +146,14 @@ def main(argv: list[str] | None = None) -> int
 ## 2. Contracts
 
 **`PdfBackend.open(path)`**
-- Raises only `PdfExtractionError` for problems with the file. [P1 gap: a broken page tree or
-  `DependencyError` still escapes untranslated; fixed in P3.]
-- Inside the `with` block the file is open and decrypted if needed. [P3] The page tree is loaded
-  inside the translation boundary and `num_pages ≥ 1` (LLD D-3).
+- Raises only `PdfExtractionError` for the file problems we know about (§3.1). A library error not
+  in §3.1 propagates and crashes the run, loudly, on purpose.
+- Inside the `with` block the file is open and decrypted if needed. [P3] The page list has been
+  loaded inside the translation boundary and `num_pages ≥ 1` (LLD D-3).
 - Pages must be consumed inside the `with` block. [deferred: file-handle reading] The file handle
   would be closed when it exits.
 - `iter_pages()` yields exactly `num_pages` items in physical order. It never raises for a single
-  bad page (it yields `RawPage(text="", error=...)`). [P3] Exception: `MISSING_DEPENDENCY` raises.
+  bad page (it yields `RawPage(text="", error=...)`).
 
 **`PageExtractor.open(source)`**: builds `Document(source.doc_id, source.file_name,
 opened.num_pages)`; maps each `RawPage` to `ExtractedPage(Page(..., text=normalize(raw.text)),
@@ -182,18 +183,22 @@ with old documents (LLD D-6).
 
 ## 3. Error mapping
 
-### 3.1 [P1] Current translation in `PypdfBackend`
+### 3.1 [P1, P3] Current translation in `PypdfBackend`
 - `PdfReader(path)` raising `PdfReadError`, `ValueError` or `OSError` → `NOT_A_PDF` (detail = message).
-  Note: `OSError` includes `FileNotFoundError`, so a file deleted after hashing is misreported as
-  `NOT_A_PDF`.
+  Note: `OSError` includes `FileNotFoundError`, so a file deleted after hashing is reported as
+  `NOT_A_PDF`; `detail` shows the real cause. Accepted (main LLD §10).
 - Encrypted: `decrypt("")` then `len(reader.pages)`; `FileNotDecryptedError`, `PdfReadError` or
-  `NotImplementedError` → `PASSWORD`.
+  `NotImplementedError` → `PASSWORD`. Side effect: an encrypted file whose page list is broken is
+  reported as `PASSWORD`, not `NOT_A_PDF` (rare; accepted).
+- [P3] `_count_pages`: `len(reader.pages)` raising `PdfReadError` or `ValueError` → `NOT_A_PDF`
+  (bug 6); a count of 0 → `NO_PAGES` (LLD D-3).
 - Page labels: any exception → labels `1..n`.
 - One page's `extract_text()`: any exception → `RawPage(text="", error="<Type>: <message>")`.
-- Not translated: `DependencyError` anywhere; `PdfReadError` from a broken page tree in
-  `_PypdfDocument.__init__` (`len(reader.pages)` for unencrypted files).
+- Not translated: `DependencyError`. With `pypdf[crypto]` declared (LLD D-5) it only occurs in a
+  broken install; it then crashes the run at open, or shows up per page as failed pages.
 
-### 3.2 [P3] Target: ordered translation table
+### 3.2 [deferred] Ordered translation table
+Trigger: a real PDF raises a library error §3.1 doesn't handle.
 First match wins. Verified in pypdf 7.3.0: `FileNotDecryptedError` subclasses `PdfReadError`;
 `DependencyError` subclasses only `Exception`.
 
@@ -210,8 +215,9 @@ First match wins. Verified in pypdf 7.3.0: `FileNotDecryptedError` subclasses `P
 applies to opening, loading the page tree, and `DependencyError` from any page; other per-page
 exceptions still become `RawPage(error=...)`.
 
-`decrypt("")` returns `PasswordType.NOT_DECRYPTED` on a wrong password instead of raising; P3 checks
-the return value explicitly and raises `PASSWORD`.
+`decrypt("")` returns `PasswordType.NOT_DECRYPTED` on a wrong password instead of raising; the
+current code relies on the following `len(reader.pages)` raising instead (tested for RC4 and
+AES-256 with a real password).
 
 ## 4. Memory per stage
 
@@ -259,17 +265,21 @@ duplicates of themselves (code review, 2026-12-09). Incremental ingest would pas
 ```python
 @contextmanager
 def open(self, path):
-    with self._translated(path):
-        reader = PdfReader(path)               # path, as today; [deferred] an open file handle
-        if reader.is_encrypted and reader.decrypt("") == PasswordType.NOT_DECRYPTED:
-            raise PdfExtractionError(FailureReason.PASSWORD, path.name)
-        num_pages = len(reader.pages)          # page tree loaded inside the boundary
-        if num_pages == 0:
-            raise PdfExtractionError(FailureReason.NO_PAGES, path.name)      # LLD D-3
-        labels = self._read_labels(reader)     # falls back to 1..n
-        yield _PypdfDocument(reader, num_pages, labels, path, self._translated)
+    reader = self._open_reader(path)               # PdfReader(path) + empty-password decrypt (§3.1)
+    num_pages = self._count_pages(reader, path)    # page list loaded inside the boundary; 0 -> NO_PAGES
+    yield _PypdfDocument(reader, num_pages, self._read_labels(reader))
+
+def _count_pages(reader, path) -> int:
+    try:
+        num_pages = len(reader.pages)              # first touch: pypdf parses the page list lazily
+    except (PdfReadError, ValueError) as e:
+        raise PdfExtractionError(FailureReason.NOT_A_PDF, path.name, str(e)) from e
+    if num_pages == 0:
+        raise PdfExtractionError(FailureReason.NO_PAGES, path.name)          # LLD D-3
+    return num_pages
 ```
-`_translated(path)` is a context manager applying §3.2.
+`_PypdfDocument` receives `num_pages` instead of computing it; before P3 its `len(reader.pages)` was
+where bug 6 escaped.
 
 ### 5.3 [P1] `JsonlCorpusWriter`: committing documents
 `document(doc)` yields a list-backed writer (`_PendingPages`); after the block exits normally it
@@ -333,57 +343,62 @@ classDiagram
 
 ## 7. Edge cases
 
-"Today" is the code after Phase 2. † = verified by experiment on 2026-12-09 (the AES targets with
-`cryptography` installed); ‡ = from reading the code.
+"Today" is the code after Phase 3; "Before" is where it differed earlier. † = verified by
+experiment or test on 2026-12-09; ‡ = from reading the code.
 
-| Input | Today | Target |
+| Input | Today | Before / deferred |
 |---|---|---|
-| Normal text PDF † | OK | OK |
-| Image-only page † | `""`, listed as no text | same |
-| Byte-identical copy † | `Duplicate`, never opened | same |
-| Not a PDF / empty / truncated † | `NOT_A_PDF` | same |
-| RC4, empty password † | opens | same |
-| RC4, real password † | `PASSWORD` | same |
-| AES-128, empty password † | every page `""`, listed as no text | [P3] opens, text extracted |
-| AES-256, empty password † | run crashes (`DependencyError`) | [P3] opens, text extracted |
-| AES-256, real password † | run crashes | [P3] `PASSWORD` |
-| Broken page tree † | run crashes (`PdfReadError`) | [P3] `NOT_A_PDF` |
-| Page list points at missing objects † | ingested with 0 pages | [P3] `NO_PAGES` |
-| No read permission † | `UNREADABLE_FILE` | same |
-| File deleted after hashing, before opening ‡ | `NOT_A_PDF` (wrong reason) | [P3] `UNREADABLE_FILE` |
-| File edited between hashing and parsing ‡ | `doc_id` of the old bytes | same (LLD D-10) |
-| One page raises during extraction ‡ | `""`, counted in `failed_pages`, listed as no text | [P3] listed as failed to extract |
-| `cryptography` missing, AES file | crash or empty pages | [P3] `MISSING_DEPENDENCY` |
-| Malformed page-label table ‡ | labels `1..n` | same |
-| `REPORT.PDF` ‡ | ignored | [P3] ingested |
-| Error while writing the temp files, e.g. disk full ‡ (tested with an unserializable page) | temps deleted, old output byte-for-byte intact; traceback, exit 1 (fixed in P2, was bug 3) | same; [deferred] exit 3 |
-| Ctrl-C or kill during extraction ‡ | nothing written (publishing happens at the end) | same |
-| Ctrl-C during the final write ‡ | temps deleted, old output intact | same |
-| Kill (`kill -9`) during the final write ‡ | old output intact; a leftover `.tmp` is overwritten by the next run | same |
-| Failure or crash between the two replacements † | new `pages.jsonl`, old `documents.jsonl` (LLD D-6) | same; Feature 2 should detect it on load |
-| Power cut shortly after a run ‡ | newest output may be lost; re-run ingest | same (LLD D-9 withdrawn) |
+| Normal text PDF † | OK | |
+| Image-only page † | `""`, listed as no text | |
+| Byte-identical copy † | `Duplicate`, never opened | |
+| Not a PDF / empty / truncated † | `NOT_A_PDF` | |
+| RC4, empty password † | opens | |
+| RC4, real password † | `PASSWORD` | |
+| AES-128, empty password † | opens, text extracted | before P3: every page `""`, listed as "needs OCR" |
+| AES-256, empty password † | opens, text extracted | before P3: run crashed (`DependencyError`) |
+| AES-256, real password † | `PASSWORD` | before P3: run crashed |
+| Broken page list (`/Kids` not an array) † | `NOT_A_PDF`, run continues | before P3: run crashed (bug 6) |
+| Page list not recognised, 0 pages † | `NO_PAGES` | before P3: ingested as "0 pages", exit 0 |
+| Encrypted and broken page list ‡ | `PASSWORD` (wrong reason; rare, accepted) | |
+| No read permission † | `UNREADABLE_FILE` | |
+| File deleted after hashing, before opening ‡ | `NOT_A_PDF`, `detail` shows the cause | accepted, not planned |
+| File edited between hashing and parsing ‡ | `doc_id` of the old bytes | accepted (LLD D-10) |
+| One page raises during extraction † | `""`, listed as "failed to extract" | before P3: listed as no text |
+| `cryptography` missing (broken install), AES file † | crash or failed pages | [deferred] `MISSING_DEPENDENCY` |
+| Malformed page-label table ‡ | labels `1..n` | |
+| `REPORT.PDF`, `x.Pdf` † | ingested; uppercase sorts first | before P3: silently ignored |
+| Error while writing the temp files, e.g. disk full † (tested with an unserializable page) | temps deleted, old output byte-for-byte intact; traceback, exit 1 | before P2: partial files (bug 3); [deferred] exit 3 |
+| Ctrl-C or kill during extraction ‡ | nothing written (publishing happens at the end) | |
+| Ctrl-C during the final write ‡ | temps deleted, old output intact | |
+| Kill (`kill -9`) during the final write ‡ | old output intact; a leftover `.tmp` is overwritten by the next run | |
+| Failure or crash between the two replacements † | new `pages.jsonl`, old `documents.jsonl` (LLD D-6) | Feature 2 should detect it on load |
+| Power cut shortly after a run ‡ | newest output may be lost; re-run ingest | LLD D-9 withdrawn |
 | Two runs, same `--out` ‡ | they share temp names; output can be a mixture | [deferred] second run refused (LLD D-7) |
-| Empty input folder ‡ | exit 1; output folder not created | same |
+| Empty input folder ‡ | exit 1; output folder not created | |
 
 ## 8. Test cases
 
-**[P1, P2] Implemented: 43 tests.**
+**Implemented: 50 tests** (P1: 40, P2: 3, P3: 7).
 - `test_golden.py`: `pdfs/` output and report byte-identical to `tests/golden/` (captured before
   the restructure).
 - `test_text_normalization.py` (4): ligatures, whitespace, NUL, idempotence.
-- `test_extraction.py` (10): one page per physical page; empty page kept; `doc_id` is the content
+- `test_extraction.py` (15): one page per physical page; empty page kept; `doc_id` is the content
   hash; deterministic; page labels; a page whose extraction raises is kept as `""` with its error
-  (real backend); not a PDF (`NOT_A_PDF`); truncated; password (`PASSWORD`); empty-password RC4
-  opens.
-- `test_source_files.py` (3): `SourceFile` id is the hash; `find_pdfs` sorted and top-level only; no
-  direct `SourceFile(...)` calls in the package.
-- `test_ingest.py` (10): name order; bad file isolated; duplicate skipped; duplicate never opened
-  (fake backend); unreadable file (`UNREADABLE_FILE`); empty pages in report; CLI writes JSONL;
-  CLI byte-identical across runs; empty folder writes nothing; missing folder exit 2.
+  (real backend); not a PDF (`NOT_A_PDF`); truncated; [P3] broken page list (`NOT_A_PDF`, pypdf's
+  message kept in `detail`); 0 pages (`NO_PAGES`); password (`PASSWORD`); empty-password RC4
+  opens; [P3] AES-128 and AES-256 with an empty password open (one parametrized test); AES-256
+  with a real password (`PASSWORD`).
+- `test_source_files.py` (4): `SourceFile` id is the hash; `find_pdfs` sorted and top-level only;
+  no direct `SourceFile(...)` calls in the package; [P3] any case of `.pdf` accepted, `x.pdf.txt`
+  and `y.pdfx` rejected, uppercase sorts first.
+- `test_ingest.py` (11): name order; bad file isolated; [P3] broken page list isolated (good file
+  still ingested); duplicate skipped; duplicate never opened (fake backend); unreadable file
+  (`UNREADABLE_FILE`); empty pages in report; CLI writes JSONL; CLI byte-identical across runs;
+  empty folder writes nothing; missing folder exit 2.
 - `test_pipeline.py` (8, fakes): one outcome per file in order; failure mid-document commits
-  nothing; failed file doesn't make its copy a duplicate; lazy until iterated; failed vs empty pages;
-  each run starts with no kept documents; the summary rejects unknown outcome types; a bug
-  propagates.
+  nothing; failed file doesn't make its copy a duplicate; lazy until iterated; failed vs empty pages
+  ([P3] exact report text, two headings); each run starts with no kept documents; the summary
+  rejects unknown outcome types; a bug propagates.
 - `test_corpus_writer.py` (7): committed documents written; a raising document dropped; nothing
   written with 0 documents; nothing written when the run raises; [P2] a successful write leaves no
   temp files; old output survives a failed write (fails mid-way through the pages temp file;
@@ -391,20 +406,18 @@ classDiagram
   documents (pins the LLD D-6 limitation; if it starts failing, update the docs).
 
 Test doubles live in `tests/support.py`: `FakeBackend` (scripted pages or exceptions, records opens),
-`ListSink` (records commits and rollbacks), and helpers `extract`, `ingest`, `write_files`.
+`ListSink` (records commits and rollbacks), and helpers `extract`, `ingest`, `write_files`,
+`corrupt_pdf` (asserts the bytes it replaces exist). `conftest.py`: `make_pdf`, `encrypt_pdf`
+(`algorithm` = RC4-128, AES-128 or AES-256).
 
 **[deferred] With the work it belongs to:** rollback truncates to the document's start; no file
 open while `run()` is suspended; calling `ExtractedDocument.pages()` after its `with` block has
 closed raises a clear error instead of "I/O operation on closed file" (code review finding 4,
 2026-12-09; only reachable once PDFs are read by file handle); `tracemalloc` peak doesn't grow with
 the number of same-size documents, and the measured peak for a 300-page document (streaming);
-second concurrent run refused (lock); exit 3 on an unexpected exception.
-
-**[P3] To add:** AES-128/256 with empty password; AES-256 with a real password; broken page tree;
-missing page objects (`NO_PAGES`); `DependencyError` at open and on a page (fake backend) →
-`MISSING_DEPENDENCY`, not empty pages; translation-table order; `.PDF` found; "1 page" / "2 pages";
-failed pages listed separately. Byte-corrupting tests first assert the bytes they replace exist.
-The golden snapshot is regenerated deliberately and the report diff reviewed.
+second concurrent run refused (lock); exit 3 on an unexpected exception; `DependencyError` →
+`MISSING_DEPENDENCY` and translation-table order (§3.2); "1 page" / "2 pages" (regenerate the
+golden snapshot deliberately and review the report diff).
 
 ## 9. Patterns
 

@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Feature 1, Phases 1–2).
+Contracts between modules and for the command line, as implemented (Feature 1, Phases 1–3).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.models`)
@@ -22,8 +22,8 @@ Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 | `text` | `str` | Normalized text; `""` if the page has no text layer or failed to extract |
 
 ## `research_assistant.errors`
-- `FailureReason` (enum): `UNREADABLE_FILE`, `NOT_A_PDF`, `PASSWORD`. The value is the
-  human-readable reason used in the report.
+- `FailureReason` (enum): `UNREADABLE_FILE`, `NOT_A_PDF`, `PASSWORD`, `NO_PAGES`. The value is
+  the human-readable reason used in the report.
 - `PdfExtractionError(reason, file_name, detail="")`: the only exception that leaves the
   PDF layer for a bad file. Attributes `.reason`, `.file_name`, `.detail`.
 - `describe_failure(file_name, reason, detail="") -> str`: `"<file>: <reason> (<detail>)"`.
@@ -34,7 +34,8 @@ Pure function: NFKC, removes NUL, collapses spaces/tabs, trims line ends, at mos
 line, strips. `normalize_text("  ﬁle\t\tname  ")` → `"file name"`
 
 ## `research_assistant.source_files`
-- `find_pdfs(folder) -> list[Path]`: `*.pdf` directly in `folder` (not subfolders), sorted by name.
+- `find_pdfs(folder) -> list[Path]`: files directly in `folder` (not subfolders) whose
+  extension is `.pdf` in any case (`.PDF`, `.Pdf`), sorted by exact name (uppercase first).
 - `file_sha256(path) -> str`: hex SHA-256, read in 64 KiB blocks.
 - `SourceFile(path, doc_id)` (frozen), property `file_name`. Create only with
   `SourceFile.from_path(path)`, which hashes the file once; raises `OSError` if unreadable.
@@ -50,8 +51,10 @@ line, strips. `normalize_text("  ﬁle\t\tname  ")` → `"file name"`
 
 ## `research_assistant.pypdf_backend`
 `PypdfBackend`: the only module that imports pypdf. Opens files encrypted with an empty
-password; a real password → `PASSWORD`; not parseable → `NOT_A_PDF`. A malformed page-label
-table falls back to `1, 2, 3…`.
+password, RC4 or AES (AES needs `cryptography`, installed via `pypdf[crypto]`); a real
+password → `PASSWORD`; not parseable or a broken page list → `NOT_A_PDF`; no pages →
+`NO_PAGES`. The page list is loaded and checked before any page is read. A malformed
+page-label table falls back to `1, 2, 3…`.
 
 ## `research_assistant.corpus_writer`
 - `CorpusSink` (Protocol): `document(doc)` → context manager yielding a `PageWriter`
@@ -72,7 +75,8 @@ table falls back to `1, 2, 3…`.
 - Outcomes (frozen): `Ingested(document, empty_pages, failed_pages)`,
   `Duplicate(file_name, kept_file_name)`, `Failed(file_name, reason, detail)` with `.message`.
 - `IngestSummary.record(outcome)`; unknown outcome types raise `TypeError`.
-- `format_report(summary) -> str`.
+- `format_report(summary) -> str`. Pages with no text (blank or scanned) and pages whose
+  extraction failed are listed under separate headings.
 
 ### CLI
 ```bash

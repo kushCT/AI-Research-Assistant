@@ -118,6 +118,37 @@ Atomic per file is not atomic per pair: two renames are two steps. A crash betwe
 mixes new and old, and the first rename can't be undone. A test pins that limitation, so
 it is documented rather than assumed away.
 
+### Lazy libraries move where errors appear (Phase 3, bug 6)
+`PdfReader(path)` parses only the file's outer structure; the page list is parsed the first
+time `reader.pages` is touched. So an error appears where the code *first asks*, not where
+the file is damaged. Our `try` covered opening but not that first touch, so a broken page
+list escaped as a raw `PdfReadError` and crashed the run. Fix: force the lazy work inside
+the boundary (`_count_pages`) before handing anything out. Generalises to any lazy API
+(ORM relations, generators, lazy imports): know when the real work happens.
+
+### Silent failures are worse than crashes (Phase 3, AES)
+Without `cryptography`, AES-256 crashed the run: loud, you investigate. AES-128 was
+"ingested" with empty text and the report blamed OCR: silent, wrong data stored, and later
+the assistant would answer "not in your documents" when it was. Same root cause, very
+different risk. Rank fixes by how silent the failure is, not only by how often it happens.
+Related: a crashed page and a blank page both have `text == ""`, but they are different
+facts, so the report keeps them under different headings.
+
+### Reproduce before fixing
+Each Phase 3 fix started with the real CLI on an awkward input (broken `/Kids`, `B.PDF`,
+AES files built with `cryptography` installed, then ingested without it), then a test that
+failed for that exact reason, then the fix. A test that fails for the *right reason* proves
+it can catch the bug; a test written after the fix might never have failed.
+
+### Small things that bite
+- `glob("*.pdf")` is case-sensitive even on macOS. `glob(case_sensitive=False)` exists only
+  from Python 3.12; check the oldest supported version before using a new API.
+- `pytest.mark.parametrize` runs one test body for several inputs (AES-128 and AES-256).
+- Corruption tests assert the bytes they replace exist, or a generator change makes them
+  silently test an undamaged file.
+- Package extras: `pypdf[crypto]` installs pypdf plus the optional dependencies it lists
+  under `crypto`.
+
 ### Solve the problems you have (Phase 2 re-evaluation)
 The first Phase 2 plan had streaming, file-handle reading, truncation rollback, `fsync`,
 a lock, a new exit code and memory benchmarks. Checking each against the code: one

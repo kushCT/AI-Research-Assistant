@@ -85,8 +85,14 @@ so pypdf's error types never leak out. Specific exceptions are caught where the 
 states a diagnosis ("not a readable PDF"); a broad `except Exception` is used only per
 page, where no diagnosis is claimed and the failure modes can't be listed.
 
+pypdf parses lazily, so an error surfaces where the code first touches the damaged part,
+not where the file is opened. The backend loads the page list inside its translation
+boundary for that reason (a broken page list used to crash the whole run). A crashed
+page is reported as "failed to extract", never as blank or scanned.
+
 ### D8. pypdf as the PDF library
 Pure Python, permissive (BSD) license. Rejected for now: PyMuPDF (AGPL license),
 pdfplumber (slower, tables not needed yet), docling/unstructured (heavy ML layout
-models). OCR (Tesseract) only if real PDFs turn out to be scans. Swapping libraries
+models). OCR (Tesseract) only if real PDFs turn out to be scans. Installed as
+`pypdf[crypto]`, which adds `cryptography` for AES-encrypted PDFs. Swapping libraries
 means writing a new `PdfBackend`; only `pypdf_backend.py` and the wiring in `main` change.
