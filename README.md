@@ -17,7 +17,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 |---|---|---|
 | 1 | PDF → pages (extraction, normalization, content-addressed ids) | Done ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
 | 2 | Chunking (page slices with exact offsets) | Done ([design](docs/lld/feature-2-chunking.md)) |
-| 3 | Keyword retrieval (BM25) | Planned |
+| 3 | Keyword retrieval (BM25) | Done ([design](docs/lld/feature-3-bm25.md)) |
 | 4 | Answer generation (OpenAI) | Planned |
 | 5 | Answer verification | Planned |
 | 6 | Coverage gate | Planned |
@@ -70,10 +70,17 @@ They are computed when needed, not stored; this command shows them:
 .venv/bin/python -m research_assistant.chunking data/ --file 01_text_manual.pdf --page 1
 ```
 
+Feature 3 finds the chunks that best match a question, by shared words (BM25). It shows where each
+hit comes from and why it ranked there; it doesn't write answers yet:
+
+```bash
+.venv/bin/python -m research_assistant.search data/ "How many modules were inspected?"
+```
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): designs of Features 1 and 2, and Feature 1's technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 to 3, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas

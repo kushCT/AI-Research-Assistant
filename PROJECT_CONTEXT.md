@@ -4,9 +4,9 @@
 >
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
-> **Last updated:** 2026-12-09
-> **Current milestone:** Feature 3 — Keyword retrieval (BM25), design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Last updated:** 2026-12-10
+> **Current milestone:** Feature 4 — Answer generation (OpenAI), design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -94,10 +94,12 @@ AI-Research-assistant/
 │   ├── corpus_writer.py       # CorpusSink Protocol, JsonlCorpusWriter
 │   ├── corpus.py              # load_corpus: reads both JSONL files, refuses them if they disagree
 │   ├── chunking.py            # chunk_page, chunk_corpus (exact page slices), inspect CLI
+│   ├── tokenization.py        # tokenize: text -> search terms (chunks and questions)
+│   ├── search.py              # SearchHit, BM25Index (search, explain), search CLI
 │   └── ingest.py              # IngestPipeline, outcomes, IngestSummary, report, CLI (composition root)
 │
-├── tests/                     # 92 tests; support.py (fakes), golden/ (snapshot of output)
-├── docs/lld/                  # Feature 1 LLD + technical notes, Feature 2 design
+├── tests/                     # 191 tests; support.py (fakes), golden/ (snapshot of output)
+├── docs/lld/                  # Feature 1 LLD + technical notes, Feature 2 and 3 designs
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -132,6 +134,10 @@ load_corpus(data/) -> Corpus(documents, pages)   corpus.py  (CorpusError if the 
    v
 chunk_corpus(pages) -> list[Chunk]               chunking.py (in memory, never stored;
    chunk.text == page.text[start:end])            inspect: python -m research_assistant.chunking data/
+   |
+   v
+BM25Index(chunks).search(question) -> list[SearchHit(chunk, score)]   search.py (in memory;
+   tokenize() for chunks and question                                 python -m research_assistant.search data/ "question")
 ```
 
 ### Target pipeline
@@ -141,7 +147,7 @@ PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
 question -> [3 retrieve] -> [6 coverage gate] -> [4 LLM: claims + quotes] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1, 2**.
+Numbers are feature numbers from `TODO.md`. Built so far: **1, 2, 3**.
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
@@ -214,6 +220,21 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
   at the reader. Splits records on `"\n"` only (U+2028 can appear raw in the text).
 - **On `pdfs/`:** 13 chunks from 12 pages. Seen: chunk 2 of `01` p.1 lost its heading
   "4. Cleaning and maintenance" (headings deferred, TODO).
+
+## 5c. Implemented Feature — Feature 3: keyword retrieval (BM25)
+
+**Status:** Approved 2026-12-10. Design:
+`docs/lld/feature-3-bm25.md` (decisions F3-1…F3-8); signatures: `API.md`. 99 tests.
+
+- **`tokenize`** (F3-1): one function for chunks and questions. Contractions are expanded first, so
+  negation survives; possessives and a short English stopword list are dropped; `12.4` stays whole.
+- **`BM25Index`** (F3-2…F3-4): our own BM25 over an in-memory inverted index, fixed once built;
+  `k1=1.5`, `b=0.75`.
+- **`search(question, top_k=5)`** (F3-5): only chunks sharing a term; `[]` if none. Overlapping
+  neighbours are kept (F3-6).
+- **Replaceable engine** (F3-8, ARCHITECTURE D10): callers use only `search()`; `explain()` is BM25-only.
+- **On `pdfs/`:** 18 of 19 sample questions rank the answer first, the other second. The questions were
+  written after reading the PDFs, so this is a regression check, not a quality measure.
 
 ## 6. Test PDF Dataset
 
@@ -309,6 +330,10 @@ Feature 1's own design decisions (restructure phases, hashing once, 0-page PDFs,
 
 Chunks only choose where to cut; page text stays the single source of truth for citations and quote verification (ARCHITECTURE D9). Boilerplate removal, if ever wanted, must not change `Page.text`.
 
+### Decision 11: Search is one replaceable method
+
+Only `search(question, top_k) -> list[SearchHit]` is used outside the search module, so Elasticsearch or OpenSearch can replace `BM25Index`. `[]` means "nothing matched"; a failure must raise (ARCHITECTURE D10).
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -343,6 +368,8 @@ Chunks only choose where to cut; page text stays the single source of truth for 
 17. Mixed-case names sort uppercase first, which also decides which duplicate is kept.
 18. Chunks can lose their heading, and a cut can separate a table's header from its values (headings and tables deferred). A fact longer than the overlap, or across a page break, is split; quote verification can't detect an incomplete answer.
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
+20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW" (Feature 6).
+21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
 
 Do not fix all these limitations immediately. Evaluate them when they become relevant to the product requirements.
 
@@ -354,7 +381,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 |---|---|---|---|---|
 | 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Done, approved 2026-12-09 |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Done, approved 2026-12-09 |
-| 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
+| 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Done, approved 2026-12-10 |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
 | 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
@@ -402,7 +429,10 @@ Update this section after meaningful learning sessions.
 | Character offsets and slicing | Discussed | `re.finditer` spans; worked example `(0,64) (39,95) (65,125)` |
 | Property-based tests, planting bugs | Introduced | 300 generated pages, fixed seed |
 | Data validation at the boundary | Introduced | `load_corpus` |
-| BM25 / keyword retrieval | Not started | Feature 3 |
+| BM25 / keyword retrieval | Discussed | User asked for the exact IDF formula, empty-query handling and engine independence. Questions on ranking and IDF not yet answered (§11) |
+| Tokenization, stopwords | Discussed | User required contraction handling so negation survives, and approved removing `s`/`t` |
+| Inverted index | Introduced | Like the index at the back of a book |
+| Replaceable boundary without an interface class | Discussed | User asked for a later move to Elasticsearch without extra abstractions now |
 | Keyword vs semantic search | Introduced | Warranty exercise answered correctly (semantic: "warranty" ≈ "coverage"; BM25 scores 0 with no shared words). Embedding = vector of meaning; BM25 strong on exact terms ("Q2 2025"), weak on synonyms. Forecast-vs-Actual question: answered "keyword" (half right: BM25 gets the period but not forecast vs actual; semantic risks the wrong period; neither resolves the ambiguity — code must, TODO Fix 5) |
 | Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
 | RAG evaluation | Not started | Feature 7 |
@@ -436,12 +466,24 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 2d: docs | Done |
 | Feature 2 final approval | Given 2026-12-09 |
 
-Feature 3 starts with a design for approval; no code before that.
+### Feature 3 — steps
+
+| Step | Status |
+|---|---|
+| Design (refined by the user: IDF, empty queries, replaceable engine, contractions) | Approved 2026-12-10 |
+| 3a: `tokenize` | Done, approved |
+| 3b: `BM25Index` | Done, approved |
+| 3c: search command, sample questions | Done, approved |
+| 3d: docs | Done, approved |
+| Feature 3 final approval | Given 2026-12-10 |
+
+Feature 4 starts with a design for approval; no code before that.
 
 ### Open questions
 
 - Should citations always show both numbers ("p. 1, PDF page 4")?
-- Repeated footers/boilerplate: `Page.text` must not change (Decision 10). Should Feature 3 down-weight or ignore them in search?
+- Repeated passages (the "Implementation note" on five pages of `03`) can fill the search results. Do the real PDFs do this? (Footers need nothing: idf discounts them, F3-7.)
+- Should Feature 4 also give the LLM the neighbouring chunks of a hit?
 - What does the real PDF pile look like (count, length, scanned, tables, headings, language)? Decides the deferred headings/tables work and `max_words`.
 
 ### Unanswered exercises
@@ -465,10 +507,13 @@ Feature 3 starts with a design for approval; no code before that.
 - Why does `load_corpus` return tuples, and why is `Corpus` frozen?
 - Why does `_line_units` look for a newline only between two consecutive words instead of splitting the page into lines?
 - "What is the inspection record's system capacity?": which chunk of `01` p.1 answers it, which question words can BM25 match there, and what would a heading prefix change?
+- What would go wrong if contractions were expanded in questions but not in chunks?
+- Chunk A has "inverter" once in 50 terms, chunk B twice in 400. Which ranks higher, and which setting would favour B?
+- "What is the battery capacity?" finds "System capacity 12.4 kW": what could code check to notice, and why isn't "reject scores below 2" a good rule?
 
 ### Immediate next action
 
-Start the Feature 3 (BM25) design and present it for approval before writing code: tokenization (hyphens, case, numbers like "2.5 kW"), index build from `chunk_corpus`, ranking, duplicate overlapping chunks.
+Start the Feature 4 (answer generation) design and present it for approval before writing code: prompt, structured claims with quotes, token budget, neighbouring chunks, errors from the API.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -705,6 +750,33 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The Feature 3 (BM25) design. Ask what the real PDFs look like.
 
 **User approval / feature status:** Feature 2 approved 2026-12-09; merged into `main` (branch `feature-2-chunking` kept at the user's request).
+
+### 2026-12-10 (Feature 3)
+
+**Feature / topic:** Feature 3: keyword retrieval (design, 3a–3d)
+
+**What was completed:**
+- Compared tokenizers and BM25 settings on 19 sample questions before designing.
+- 3a: `tokenize`. 3b: `BM25Index`, with hand-computed scores and six planted bugs caught. 3c: search command and sample-question regression tests. 3d: design and project docs.
+
+**Concepts learned:**
+- IDF, saturation, length penalty, inverted index, stopwords in a small corpus, scores vs confidence, a replaceable boundary (introduced or discussed; see §10).
+
+**Questions still unresolved:**
+- See §11 (three new exercises); what the real PDFs look like.
+
+**Technical decisions made:**
+- F3-1…F3-8. F3-6 reverses the Feature 2 idea of skipping overlapping chunks. Deferred with triggers: word forms, repeated passages, saving the index, tokenizing gaps, a search `Protocol`.
+
+**Files changed:**
+- `research_assistant/tokenization.py`, `search.py` (new); `tests/test_tokenization.py`, `test_search.py`, `test_search_questions.py` (new)
+- `docs/lld/feature-3-bm25.md` (new), `docs/lld/feature-2-chunking.md`, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 191 passed, also with `-X dev -W error`.
+
+**Next session's first task:** The Feature 4 design. `OPENAI_API_KEY` is needed before Feature 4 runs.
+
+**User approval / feature status:** Feature 3 approved 2026-12-10; merged into `main`.
 
 ### Session template
 

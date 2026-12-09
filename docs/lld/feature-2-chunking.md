@@ -84,11 +84,11 @@ budget is whole in the next chunk. That is all. In particular:
 - A sentence that starts earlier is cut in both chunks.
 - A fact longer than the overlap (a five-line procedure) is split. Quote verification won't notice:
   it checks that quotes are verbatim, not that the answer is complete. Giving the LLM the
-  neighbouring chunk is a Feature 3/4 decision.
+  neighbouring chunk is a Feature 4 decision.
 - The pieces of a line longer than `max_words` never overlap (a 250-word piece can't fit beside
   another), so such lines are cut every `max_words` words wherever that falls.
-- Overlap repeats text, so two neighbouring chunks can match the same question. Feature 3 can skip a
-  chunk that overlaps one already selected.
+- Overlap repeats text, so two neighbouring chunks can match the same question. Feature 3 keeps
+  both: skipping one to save a repeated line could lose the answer (F3-6).
 
 ## 5. Data and storage
 
@@ -144,8 +144,8 @@ checked; only our writer produces these files.
   single lines.
 - **Languages without spaces** (Chinese, Japanese): a whole line counts as one word, so `max_words`
   never limits it. Needs a character limit. Trigger: such PDFs.
-- **Line-end hyphens** ("inspec-\ntion") can fall across a cut; handled, if at all, by Feature 3's
-  splitting into search terms.
+- **Line-end hyphens** ("inspec-\ntion") can fall across a cut. Feature 3 doesn't re-join them
+  either (deferred there).
 - **`chunks.jsonl`.** Trigger: something needs chunk text without the pages.
 - Offsets count Python characters; a JavaScript UI counts some characters (emoji) differently.
 - Changing `max_words` or `overlap_lines` changes every chunk id, so they are part of the corpus

@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Features 1 and 2).
+Contracts between modules and for the command line, as implemented (Features 1 to 3).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.models`)
@@ -101,6 +101,30 @@ python -m research_assistant.chunking <data> [--file NAME [--page N]] [--max-wor
 ```
 Prints a summary per document, or a document's or page's chunks with offsets, word counts, ids
 and text. Exit codes: 0 shown, 1 corpus can't be loaded or file/page not found, 2 usage error.
+
+## `research_assistant.tokenization`
+- `tokenize(text) -> list[str]`: search terms, in order, repeats kept; `[]` if there are none. Use
+  it for both chunks and questions. Lowercases, expands contractions, drops possessive `'s` and
+  `STOPWORDS`, keeps decimals whole.
+  `tokenize("Don't exceed the system's 2.5kW limit")` → `["not", "exceed", "system", "2.5", "kw", "limit"]`
+
+## `research_assistant.search`
+- `SearchHit(chunk, score)` (frozen). Scores only rank the hits of one question.
+- `BM25Index(chunks, k1=1.5, b=0.75)`: in-memory index, fixed once built. Raises `ValueError` for
+  `k1 < 0` or `b` outside 0–1.
+  - `.search(question, top_k=5) -> list[SearchHit]`: best first, ties in corpus order. Only chunks
+    sharing a term with the question; `[]` if none do. Raises `ValueError` for `top_k < 1`.
+    **This method is the contract for any search engine:** raw question in, `SearchHit`s out, and
+    a failure raises instead of returning `[]`.
+  - `.explain(question, chunk) -> dict[str, float]`: points per matching term, adding up to the
+    score. BM25 only, for debugging. Raises `ValueError` if the chunk isn't in the index.
+
+### Search CLI
+```bash
+python -m research_assistant.search <data> "<question>" [--top-k 5]
+```
+Prints the search terms, then each hit's source, score, points per term and the lines containing a
+term. Exit codes: 0 search ran (also when nothing matched), 1 corpus can't be loaded, 2 usage error.
 
 ## `research_assistant.ingest`
 - `IngestPipeline(extractor, sink).run(paths) -> Iterator[FileOutcome]`: one outcome per file,

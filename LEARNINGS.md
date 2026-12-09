@@ -223,6 +223,43 @@ Split on exactly the separator the writer used (`"\n"`).
 `load_corpus` refuses files that disagree (the D-6 gap, hand edits) before chunking or search
 sees them. One check at the door replaces defensive checks everywhere downstream.
 
+## Feature 3: keyword search
+
+### An inverted index is the index at the back of a book
+Instead of reading every chunk for every question, store for each term the chunks containing it. A
+search then touches only the chunks listed under its terms. Chunks that share no word are never
+looked at, so "no match" needs no special case.
+
+### BM25 is three corrections to counting words
+Counting shared words is the naive score. BM25 corrects it: rare words say more (idf), the tenth
+repeat says less than the second (`k1`), and long texts match by accident (`b`). Every part is
+arithmetic you can check by hand, and `explain` shows it per term.
+
+### Statistics need enough data
+idf learns which words matter from the corpus. With 13 chunks, "how" was in one, so it looked as
+informative as "modules". With thousands of chunks idf sorts this out mostly by itself; until then a
+stopword list supplies what the data can't.
+
+### Search quality starts with the terms
+On our sample questions, changing how text is split moved the right chunk to first place far more
+often (12 to 17 of 19) than any `k1`/`b` setting. Both sides must use the same function: if only
+questions were changed, their terms would stop matching the chunks.
+
+### Fix the cause, then remove the workaround
+`s` and `t` became stopwords to hide the leftovers of `manual's` and `don't`. That dropped the
+negation and broke "Model S". Expanding contractions fixed the cause, and the workaround was then
+pure harm. After a proper fix, look for patches it made unnecessary.
+
+### A score is not a confidence
+BM25 ranks chunks for one question. Its scores depend on how many terms the question has and on the
+whole corpus, so 4.2 for one question and 1.8 for another can't be compared. "Good enough to
+answer?" is a different question, for Feature 6: "battery capacity" finds "System capacity 12.4 kW".
+
+### Keep the seam small, skip the abstraction
+To make an engine replaceable, what matters is what crosses the boundary: a raw question in, our own
+types out, errors raised. That costs nothing today. An interface class with one implementation
+would add code without adding freedom.
+
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
 exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs

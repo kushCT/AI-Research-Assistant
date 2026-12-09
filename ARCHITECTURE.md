@@ -22,7 +22,7 @@ question ───────────────────────�
                                                 │
                                    [5 verify: every quote verbatim on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1, 2**.
+Numbers are feature numbers (see TODO.md). Built so far: **1, 2, 3**.
 
 ## Modules
 Feature 1's modules, their responsibilities and the reasoning behind them are described in
@@ -37,9 +37,13 @@ Feature 2 ([design](docs/lld/feature-2-chunking.md)): `corpus.py` loads ingest's
 refuses it if the two files disagree; `chunking.py` cuts pages into chunks (pure functions, nothing
 stored) and has a command to inspect them. Neither imports pypdf.
 
+Feature 3 ([design](docs/lld/feature-3-bm25.md)): `tokenization.py` turns text into search terms, for
+chunks and questions alike; `search.py` ranks chunks for a question with BM25 and has a command to
+try it.
+
 ## Decisions
-These are project-wide decisions, numbered D1–D9. Feature LLDs number their own decisions
-with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+These are project-wide decisions, numbered D1–D10. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
 
 ### D1. Page is the unit of citation (Feature 1)
 The brief requires "document and page". Page boundaries exist only at extraction
@@ -106,3 +110,9 @@ means writing a new `PdfBackend`; only `pypdf_backend.py` and the wiring in `mai
 verified against one version of the text instead of a cleaned-up copy. Chunks are computed in
 memory from the pages; the chunker only chooses where to cut, it never writes text. Cost: a fact
 across a page break is split.
+
+### D10. Search is one replaceable method (Feature 3)
+The rest of the system uses only `search(question, top_k) -> list[SearchHit]`. The question is raw
+text, the results are our own types, and `[]` means "nothing matched": a failed search must raise, or
+an outage would look like "not in your documents". Today `BM25Index` implements it in memory;
+Elasticsearch or OpenSearch could later. No `Protocol` until there is a second implementation.

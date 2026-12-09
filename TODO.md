@@ -5,7 +5,7 @@
 |---|---|---|---|---|
 | 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Done, approved 2026-12-09** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | **Done, approved 2026-12-09** ([design](docs/lld/feature-2-chunking.md)) |
-| 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Pending |
+| 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | **Done, approved 2026-12-10** ([design](docs/lld/feature-3-bm25.md)) |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
 | 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
@@ -85,6 +85,22 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - **Feature 1 final approval:** given 2026-12-09.
 - Before Feature 4: set `OPENAI_API_KEY` in your shell profile (never in code or chat).
 
+## For Feature 6 (found in Feature 3)
+"What is the battery capacity?" finds "System capacity 12.4 kW", although no PDF mentions a battery.
+The LLM could answer with that value and the quote would pass verification. A fixed score cutoff
+won't do: scores can't be compared between questions and change as documents are added.
+
+## Deferred from Feature 3 (each with its trigger; design doc §7)
+- **Word forms** ("method" vs "methods"). Trigger: Feature 7 shows they cost answers.
+- **Repeated passages filling the results** (the "Implementation note" on five pages of `03`).
+  Trigger: real PDFs do this.
+- **Saving the index to disk.** Trigger: building it (1.9 s for 10,000 chunks) makes commands
+  noticeably slow on the real PDFs.
+- **Tokenizing gaps:** line-end hyphens, `v1.2`, `.5`, `dont`, names that are stopwords ("IT",
+  "Model A"), other languages. Trigger: real PDFs or questions contain them.
+- **`Protocol` for search engines.** Trigger: a second engine.
+- Tune `k1` (1.5), `b` (0.75) and `top_k` (5) in Feature 7.
+
 ## Deferred from Feature 2 (each with its trigger; design doc §8)
 - **Word-level overlap inside lines longer than `max_words`.** Trigger: a real PDF extracts
   whole paragraphs as single lines.
@@ -92,7 +108,7 @@ pages, and the heading path becomes a separate field that search indexes but nob
   spaces (a Chinese line counts as one word).
 - **Giving the LLM the neighbouring chunks** of a retrieved one (a fact longer than the
   overlap is split, and quote verification can't see that an answer is incomplete). Decide in
-  Feature 3 or 4.
+  Feature 4.
 - **`chunks.jsonl`.** Trigger: something needs chunk text without the pages.
 - Tune `max_words` (250) and `overlap_lines` (1) in Feature 7; "one chunk per page" is the
   baseline to compare against.
