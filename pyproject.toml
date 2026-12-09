@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Answers questions about your PDFs, with a verified source for every fact."
 requires-python = ">=3.11"
 dependencies = [
-    "pypdf>=7.3,<8",   # tested range; extracted text (and the golden test) depends on the version
+    # tested range; extracted text (and the golden test) depends on the version.
+    # [crypto] adds `cryptography`, needed to open AES-encrypted PDFs (LLD D-5).
+    "pypdf[crypto]>=7.3,<8",
 ]
 
 [project.optional-dependencies]

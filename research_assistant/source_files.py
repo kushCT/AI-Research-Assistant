@@ -6,8 +6,15 @@ from pathlib import Path
 
 
 def find_pdfs(folder: Path) -> list[Path]:
-    """PDF files directly in `folder` (not subfolders), sorted by name so order is deterministic."""
-    return sorted(Path(folder).glob("*.pdf"), key=lambda p: p.name)
+    """PDF files directly in `folder` (not subfolders), sorted by name so order is deterministic.
+
+    The extension is matched in any case (.pdf, .PDF, .Pdf). glob("*.pdf") is case-sensitive
+    on macOS and Linux, and glob's case_sensitive=False needs Python 3.12; we support 3.11.
+    """
+    return sorted(
+        (p for p in Path(folder).iterdir() if p.suffix.lower() == ".pdf"),
+        key=lambda p: p.name,
+    )
 
 
 def file_sha256(path: Path) -> str:

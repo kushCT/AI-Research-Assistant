@@ -5,7 +5,7 @@ import json
 import os
 
 import pytest
-from support import FakeBackend, ingest, page
+from support import FakeBackend, corrupt_pdf, ingest, page
 
 from research_assistant.errors import FailureReason
 from research_assistant.ingest import format_report, main
@@ -32,6 +32,17 @@ def test_bad_file_is_reported_and_others_still_ingested(make_pdf, tmp_path):
     assert [d.file_name for d in sink.documents] == ["good.pdf"]
     assert len(summary.failures) == 1 and "bad.pdf" in summary.failures[0].message
     assert summary.failures[0].reason is FailureReason.NOT_A_PDF
+
+
+def test_broken_page_list_is_reported_and_others_still_ingested(make_pdf, tmp_path):
+    # Bug 6, end to end with real PDFs: one broken file must not stop the run.
+    make_pdf("good.pdf", ["Fine."])
+    corrupt_pdf(make_pdf("broken.pdf", ["Text."]), b"/Kids [", b"/Kids 99 0 R [")
+
+    summary, sink = ingest(tmp_path)
+
+    assert [d.file_name for d in sink.documents] == ["good.pdf"]
+    assert [(f.file_name, f.reason) for f in summary.failures] == [("broken.pdf", FailureReason.NOT_A_PDF)]
 
 
 def test_duplicate_content_is_skipped(make_pdf, tmp_path):

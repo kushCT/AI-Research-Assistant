@@ -6,7 +6,7 @@ support.extract() instead of the removed extract_pdf().
 
 import pytest
 from pypdf import PageObject, PdfReader, PdfWriter
-from support import extract
+from support import corrupt_pdf, extract
 
 from research_assistant.errors import FailureReason, PdfExtractionError
 from research_assistant.extractor import PageExtractor
@@ -108,6 +108,25 @@ def test_truncated_pdf_raises_clear_error(make_pdf, tmp_path):
         extract(broken)
 
 
+def test_broken_page_list_raises_not_a_pdf(make_pdf):
+    # Bug 6: the page list is loaded lazily, so its error used to escape the translation
+    # boundary as a raw pypdf PdfReadError and crash the whole run.
+    broken = corrupt_pdf(make_pdf("broken.pdf", ["Text."]), b"/Kids [", b"/Kids 99 0 R [")
+    with pytest.raises(PdfExtractionError, match="broken.pdf") as info:
+        extract(broken)
+    assert info.value.reason is FailureReason.NOT_A_PDF
+    assert "Kids" in info.value.detail      # pypdf's own message is kept for debugging
+
+
+def test_pdf_with_no_pages_raises_no_pages(make_pdf):
+    # LLD D-3: the page-tree node is no longer recognised, so pypdf finds 0 pages.
+    # Before, this was "ingested" as a 0-page document with no warning.
+    empty = corrupt_pdf(make_pdf("empty.pdf", ["Text."]), b"/Type /Pages", b"/Type /Pagez")
+    with pytest.raises(PdfExtractionError, match="empty.pdf") as info:
+        extract(empty)
+    assert info.value.reason is FailureReason.NO_PAGES
+
+
 def test_password_protected_pdf_raises(make_pdf, encrypt_pdf):
     locked = encrypt_pdf(make_pdf("secret.pdf", ["Hidden."]), password="hunter2")
     with pytest.raises(PdfExtractionError, match="password") as info:
@@ -120,3 +139,20 @@ def test_empty_password_encryption_still_opens(make_pdf, encrypt_pdf):
     restricted = encrypt_pdf(make_pdf("restricted.pdf", ["Readable."]), password="")
     _, pages = extract(restricted)
     assert "Readable" in pages[0].text
+
+
+@pytest.mark.parametrize("algorithm", ["AES-128", "AES-256"])
+def test_aes_with_empty_password_opens_and_extracts_text(make_pdf, encrypt_pdf, algorithm):
+    # LLD D-5: restricting printing/editing in modern PDF tools usually means AES with an
+    # empty open password. Without `cryptography`, AES-256 crashed the run and AES-128
+    # was stored as empty pages ("scanned images need OCR").
+    restricted = encrypt_pdf(make_pdf("restricted.pdf", ["Readable."]), password="", algorithm=algorithm)
+    _, pages = extract(restricted)
+    assert "Readable" in pages[0].text
+
+
+def test_aes_with_real_password_raises_password(make_pdf, encrypt_pdf):
+    locked = encrypt_pdf(make_pdf("secret.pdf", ["Hidden."]), password="hunter2", algorithm="AES-256")
+    with pytest.raises(PdfExtractionError) as info:
+        extract(locked)
+    assert info.value.reason is FailureReason.PASSWORD

@@ -25,6 +25,15 @@ def test_find_pdfs_sorted_top_level_only(tmp_path):
     assert [p.name for p in find_pdfs(tmp_path)] == ["a.pdf", "b.pdf"]
 
 
+def test_find_pdfs_accepts_any_case_of_the_extension(tmp_path):
+    # Bug 1: scanners and Windows tools often write REPORT.PDF; it used to be skipped silently.
+    for name in ["b.pdf", "A.PDF", "c.Pdf", "notes.txt", "pdf", "x.pdf.txt", "y.pdfx"]:
+        (tmp_path / name).write_bytes(b"x")
+
+    # Order is still by exact name (code points), so uppercase sorts before lowercase.
+    assert [p.name for p in find_pdfs(tmp_path)] == ["A.PDF", "b.pdf", "c.Pdf"]
+
+
 def test_source_file_is_only_constructed_via_from_path():
     # D-2: a doc_id must always come from hashing the bytes. Python can't make the
     # constructor private, so check that no package code calls SourceFile(...) directly.

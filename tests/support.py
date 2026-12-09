@@ -103,3 +103,15 @@ def write_files(folder: Path, contents: dict[str, bytes]) -> None:
     """Create files with the given bytes (for fake-backend tests, content only matters for hashing)."""
     for name, data in contents.items():
         (folder / name).write_bytes(data)
+
+
+def corrupt_pdf(path: Path, old: bytes, new: bytes) -> Path:
+    """Replace the first `old` with `new` in a PDF's bytes, to build a specific kind of damage.
+
+    Asserts `old` is present first: if the PDF generator ever changes its output, the test
+    fails loudly instead of silently testing an undamaged file.
+    """
+    data = path.read_bytes()
+    assert old in data, f"{old!r} not found in {path.name}; the test PDF changed"
+    path.write_bytes(data.replace(old, new, 1))
+    return path

@@ -139,17 +139,18 @@ def format_report(summary: IngestSummary) -> str:
     for item in summary.ingested:
         lines.append(f"  {item.document.file_name}: {item.document.num_pages} pages")
 
-    # Phase 1 keeps the old report: pages that failed to extract also have no text, so
-    # they are listed here together with empty pages. Phase 3 reports them separately.
-    no_text = [
-        (item.document.file_name, number)
-        for item in summary.ingested
-        for number in sorted(item.empty_pages + item.failed_pages)
-    ]
+    # Two different problems, so two headings: an empty page has no text layer (blank or
+    # scanned); a failed page raised during extraction and may well contain text.
+    no_text = [(item.document.file_name, n) for item in summary.ingested for n in item.empty_pages]
     if no_text:
         lines.append(f"Warning: {len(no_text)} pages have no text "
                      "(scanned images need OCR; blank pages are harmless):")
         lines += [f"  {file_name} page {number}" for file_name, number in no_text]
+    failed = [(item.document.file_name, n) for item in summary.ingested for n in item.failed_pages]
+    if failed:
+        lines.append(f"Warning: {len(failed)} pages failed to extract "
+                     "(an error, not a blank or scanned page; stored with empty text):")
+        lines += [f"  {file_name} page {number}" for file_name, number in failed]
     if summary.duplicates:
         lines.append("Skipped duplicates (same content):")
         lines += [f"  {d.file_name} = {d.kept_file_name}" for d in summary.duplicates]

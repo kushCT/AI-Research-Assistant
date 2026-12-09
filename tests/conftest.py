@@ -30,11 +30,14 @@ def make_pdf(tmp_path):
 
 @pytest.fixture
 def encrypt_pdf():
-    """encrypt_pdf(path, password) -> Path of an encrypted copy."""
+    """encrypt_pdf(path, password, algorithm="RC4-128") -> Path of an encrypted copy.
 
-    def _encrypt(path: Path, password: str) -> Path:
+    algorithm: "RC4-128", "AES-128" or "AES-256" (AES needs the `cryptography` package).
+    """
+
+    def _encrypt(path: Path, password: str, algorithm: str = "RC4-128") -> Path:
         writer = PdfWriter(clone_from=PdfReader(path))
-        writer.encrypt(user_password=password, owner_password="owner", algorithm="RC4-128")
+        writer.encrypt(user_password=password, owner_password="owner", algorithm=algorithm)
         out = path.with_name(f"encrypted-{path.name}")
         with out.open("wb") as f:
             writer.write(f)

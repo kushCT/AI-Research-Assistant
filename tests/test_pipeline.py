@@ -83,9 +83,15 @@ def test_page_with_extraction_error_is_counted_as_failed_not_empty(tmp_path):
     assert summary.ingested[0].empty_pages == (2,)
     assert summary.ingested[0].failed_pages == (3,)
     assert len(sink.pages) == 3                               # the failed page is still stored, as ""
-    # Phase 1 keeps the old report: both appear under "no text".
-    report = format_report(summary)
-    assert "a.pdf page 2" in report and "a.pdf page 3" in report
+    # Reported under separate headings: a crashed page is not a blank or scanned one.
+    assert format_report(summary) == "\n".join([
+        "Ingested 1 documents, 3 pages.",
+        "  a.pdf: 3 pages",
+        "Warning: 1 pages have no text (scanned images need OCR; blank pages are harmless):",
+        "  a.pdf page 2",
+        "Warning: 1 pages failed to extract (an error, not a blank or scanned page; stored with empty text):",
+        "  a.pdf page 3",
+    ])
 
 
 def test_each_run_starts_with_no_kept_documents(tmp_path):

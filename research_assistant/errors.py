@@ -5,7 +5,7 @@ library boundary (pypdf_backend.py), so no other module depends on the library's
 
 The reasons differ only in data, not in behaviour, so they are values of one enum
 rather than separate exception subclasses. Only reasons the code can actually produce
-are listed; Phase 3 adds UNSUPPORTED, MISSING_DEPENDENCY and NO_PAGES.
+are listed.
 """
 
 from enum import Enum
@@ -15,6 +15,7 @@ class FailureReason(Enum):
     UNREADABLE_FILE = "cannot read file"
     NOT_A_PDF = "not a readable PDF"
     PASSWORD = "encrypted with a password"
+    NO_PAGES = "no pages found"
 
 
 def describe_failure(file_name: str, reason: FailureReason, detail: str = "") -> str:
