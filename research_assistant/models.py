@@ -39,3 +39,26 @@ class Page:
     page_number: int
     page_label: str
     text: str
+
+
+@dataclass(frozen=True)
+class Chunk:
+    """A piece of one page: the unit that search ranks and the LLM reads.
+
+    Always an exact slice of its page: text == page.text[start:end], where start and end
+    are character offsets (Python str indices) into Page.text. Never spans two pages, so a
+    citation is always one document and one page. Carries the page's identity fields so it
+    can be cited without a lookup.
+
+    chunk_id: f"{doc_id}:{page_number}:{start}-{end}". Deterministic, and identifies the
+              exact text (for a given PDF and extractor version).
+    """
+
+    chunk_id: str
+    doc_id: str
+    file_name: str
+    page_number: int
+    page_label: str
+    start: int
+    end: int
+    text: str

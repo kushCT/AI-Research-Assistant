@@ -15,6 +15,10 @@ from typing import Protocol
 
 from research_assistant.models import Document, Page
 
+# File names inside the output folder. Shared with corpus.py, which reads them back.
+DOCUMENTS_FILE = "documents.jsonl"
+PAGES_FILE = "pages.jsonl"
+
 
 class PageWriter(Protocol):
     def add(self, page: Page) -> None: ...
@@ -55,11 +59,11 @@ class JsonlCorpusWriter:
 
     @property
     def documents_path(self) -> Path:
-        return self._out_dir / "documents.jsonl"
+        return self._out_dir / DOCUMENTS_FILE
 
     @property
     def pages_path(self) -> Path:
-        return self._out_dir / "pages.jsonl"
+        return self._out_dir / PAGES_FILE
 
     def __enter__(self) -> "JsonlCorpusWriter":
         return self
