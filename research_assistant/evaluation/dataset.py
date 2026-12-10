@@ -18,12 +18,13 @@ class DatasetError(Exception):
 
 @dataclass(frozen=True)
 class Source:
-    """Where a supporting quote is: page.text[start:end]."""
+    """Where a supporting quote is: text == page.text[start:end]."""
 
     doc_id: str
     page_number: int
     start: int
     end: int
+    text: str
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,8 @@ class Question:
     id: str
     text: str
     sources: tuple[Source, ...]
+    expected_answer: str
+    notes: tuple[str, ...]   # for whoever grades the answer
 
 
 @dataclass(frozen=True)
@@ -84,7 +87,8 @@ def _question(answer: dict, corpus: Corpus) -> Question:
     sources = tuple(_source(answer["id"], source, corpus) for source in answer["sources"])
     if bool(sources) == (answer["support"] == "not_answered"):
         raise DatasetError(f"{answer['id']}: support is {answer['support']!r}, with {len(sources)} sources.")
-    return Question(answer["id"], answer["question"], sources)
+    notes = [answer["missing_information"]] if "missing_information" in answer else []
+    return Question(answer["id"], answer["question"], sources, answer["expected_answer"], (*notes, *answer["flags"]))
 
 
 def _source(question_id: str, source: dict, corpus: Corpus) -> Source:
@@ -93,7 +97,7 @@ def _source(question_id: str, source: dict, corpus: Corpus) -> Source:
         if (page.file_name, page.page_number) == place:
             span = _locate(source["quote"], page.text)
             if span:
-                return Source(page.doc_id, page.page_number, *span)
+                return Source(page.doc_id, page.page_number, *span, text=page.text[slice(*span)])
     raise DatasetError(f"{question_id}: a quote is not exactly once on {place[0]}, page {place[1]}.")
 
 

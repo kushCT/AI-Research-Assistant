@@ -1,8 +1,5 @@
 """Retrieval metrics: worked out by hand on rankings, then end to end on a small dataset."""
 
-import json
-from dataclasses import asdict
-
 import pytest
 
 from research_assistant.evaluation import retrieval
@@ -66,14 +63,10 @@ def test_the_default_settings_are_the_applications(corpus):
 # ---- the command -------------------------------------------------------------------------
 
 @pytest.fixture
-def run(corpus, truth, write_dataset, tmp_path):
+def run(truth, write_dataset, data_folder):
     """run(*options) -> exit code of the command on the small dataset."""
-    data = tmp_path / "data"
-    data.mkdir()
-    for name, records in (("documents", corpus.documents), ("pages", corpus.pages)):
-        (data / f"{name}.jsonl").write_text("".join(json.dumps(asdict(r)) + "\n" for r in records))
     folder = write_dataset(truth)
-    return lambda *options: retrieval.main([str(folder), str(data), *options])
+    return lambda *options: retrieval.main([str(folder), str(data_folder), *options])
 
 
 def test_without_options_it_shows_every_rank_for_todays_settings(run, capsys):

@@ -19,6 +19,9 @@ def test_loads_the_questions_and_where_their_answers_are(corpus, truth, write_da
     found = [text[s.doc_id][s.start:s.end] for q in dataset.questions for s in q.sources]
     # As on the page: the quotes had other spacing, and no line break in "fan-out".
     assert found == ["pump runs for nine hours", "filter with a fan-\nout brush.", "The filter is blue."]
+    assert found == [s.text for q in dataset.questions for s in q.sources]
+    assert dataset.questions[0].expected_answer == "Nine hours."
+    assert dataset.questions[2].notes == ("No price is given.", "Note on P-3.")
 
 
 @pytest.mark.parametrize("quote", ["pump runs for ten hours", "", "The"])   # wrong, empty, on the page twice

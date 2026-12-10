@@ -68,12 +68,13 @@ def rank_sources(questions: Sequence[Question], pages: Sequence[Page], settings:
         if question.sources:
             found = [hit.chunk for hit in index.search(question.text, top_k=max(len(chunks), 1))]
             words = list(accumulate(len(chunk.text.split()) for chunk in found))
-            ranks = tuple(_rank(source, found) for source in question.sources)
+            ranks = tuple(source_rank(source, found) for source in question.sources)
             rankings.append(Ranking(question.id, ranks, tuple(rank and words[rank - 1] for rank in ranks)))
     return rankings
 
 
-def _rank(source: Source, chunks: Sequence[Chunk]) -> int | None:
+def source_rank(source: Source, chunks: Sequence[Chunk]) -> int | None:
+    """The position (from 1) of the first chunk that contains the whole source."""
     for rank, chunk in enumerate(chunks, start=1):
         if ((chunk.doc_id, chunk.page_number) == (source.doc_id, source.page_number)
                 and chunk.start <= source.start and source.end <= chunk.end):
