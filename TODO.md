@@ -6,7 +6,7 @@
 | 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | **Done, approved 2026-12-09** ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | **Done, approved 2026-12-09** ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | **Done, approved 2026-12-10** ([design](docs/lld/feature-3-bm25.md)) |
-| 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
+| 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | **Done, approved 2026-12-10** ([design](docs/lld/feature-4-answers.md)) |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
 | 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
@@ -83,12 +83,30 @@ pages, and the heading path becomes a separate field that search indexes but nob
   0-page PDFs fail, any-case `.pdf` (bug 1), `pypdf[crypto]` for AES (bug 7), failed pages
   reported separately.
 - **Feature 1 final approval:** given 2026-12-09.
-- Before Feature 4: set `OPENAI_API_KEY` in your shell profile (never in code or chat).
+- ~~Before Feature 4:~~ `OPENAI_API_KEY` is set in the shell profile (never in code or chat).
+
+## For Feature 5 (found in Feature 4)
+To decide in its design:
+- **How exact must a quote be?** `gpt-6-luna` often changes line breaks: 12 of 23 quotes were exact, all 23
+  were real when line breaks are ignored. What about capitals?
+- **Very short quotes.** "32" is on many pages and proves little. Set a minimum length?
+- **One bad quote among several claims:** hide that claim or the whole answer?
+- **What the label may promise.** A real quote can support only part of a claim (seen for "evaluation"), so
+  "quote found on page 1" is honest and "verified answer" is not.
 
 ## For Feature 6 (found in Feature 3)
 "What is the battery capacity?" finds "System capacity 12.4 kW", although no PDF mentions a battery.
 The LLM could answer with that value and the quote would pass verification. A fixed score cutoff
 won't do: scores can't be compared between questions and change as documents are added.
+Seen in Feature 4: `gpt-6-luna` correctly made no claim for this and the four other unanswerable sample
+questions. That is the model behaving well, not a guarantee.
+
+## Deferred from Feature 4 (each with its trigger; design doc §3–§6)
+- **Neighbouring chunks for the LLM** (F4-6). A fact longer than the overlap is split, and quote
+  verification can't see that an answer is incomplete. Trigger: an answer is wrong or incomplete because its
+  passage was cut.
+- **A local model.** Trigger: confidential PDFs. Compare it on the sample questions first.
+- **Choosing the model on the command line.** Trigger: a second model is in regular use.
 
 ## Deferred from Feature 3 (each with its trigger; design doc §7)
 - **Word forms** ("method" vs "methods"). Trigger: Feature 7 shows they cost answers.
@@ -106,9 +124,7 @@ won't do: scores can't be compared between questions and change as documents are
   whole paragraphs as single lines.
 - **Character limit (`max_chars`) next to `max_words`.** Trigger: PDFs in languages without
   spaces (a Chinese line counts as one word).
-- **Giving the LLM the neighbouring chunks** of a retrieved one (a fact longer than the
-  overlap is split, and quote verification can't see that an answer is incomplete). Decide in
-  Feature 4.
+- ~~**Giving the LLM the neighbouring chunks** of a retrieved one.~~ Decided in Feature 4: not now (see above).
 - **`chunks.jsonl`.** Trigger: something needs chunk text without the pages.
 - Tune `max_words` (250) and `overlap_lines` (1) in Feature 7; "one chunk per page" is the
   baseline to compare against.

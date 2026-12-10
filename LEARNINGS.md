@@ -260,6 +260,55 @@ To make an engine replaceable, what matters is what crosses the boundary: a raw 
 types out, errors raised. That costs nothing today. An interface class with one implementation
 would add code without adding freedom.
 
+## Feature 4: answers from a language model
+
+### A model predicts text; it doesn't look things up
+A language model writes a likely continuation of its input. Asked about your PDFs without seeing them, it
+still writes something that sounds right: a *hallucination*. **Grounding** means putting the source text in
+the prompt and asking for answers from that text only. It makes inventing less likely, not impossible, which
+is why code has to check the result.
+
+### RAG is search plus a prompt
+*Retrieval-augmented generation*: find the relevant passages, paste them above the question, send it. The
+model isn't trained on the PDFs and remembers nothing between calls. Everything it knows about our documents
+is in that one request, and `--show-prompt` shows it.
+
+### When an answer is wrong, read the prompt first
+If the right passage isn't in the prompt, search failed, and no prompt wording will fix it. If it is there,
+look at the instructions or the model. This one check splits every problem in two.
+
+### Structured output controls shape, not truth
+A JSON schema guarantees that a reply has `text`, `source` and `quote`, and that `source` is a passage we
+sent. `{"text": "64 modules", "source": 1, "quote": "Modules inspected 64"}` fits it perfectly and is false.
+
+### Don't ask the model for what code already knows
+Code knows which file and page each passage came from, so the model returns only a number. It can't misspell
+a file name or invent a page that it never writes.
+
+### "No answer" and "no reply" are different facts
+An empty list of claims means the passages don't answer the question. A timeout means we don't know. If both
+looked the same, an outage would be reported as "not in your documents". Same lesson as the AES PDFs: the
+silent failure is the dangerous one.
+
+### Tokens are the unit of cost
+Text is billed in *tokens*, about four characters each in English, with output costing five times as much as
+input here. Our sample questions averaged about 800 tokens in and 46 out, mostly passages. That is why we
+send a few chunks, not documents.
+
+### Compare models on your own questions
+The local model, the cheap one and one costing ten times more were given the same 24 questions. The cheap one
+was as good as the expensive one for this task. Include questions with no answer: a model that always answers
+looks great without them.
+
+### Testing code that calls a model
+Most tests use a fake model or a fake server: free, fast and the same every time. They prove that *our* code
+is right. Only a few tests call the real model; they cost money and can vary, so they run on request, after
+changing the prompt, model or settings.
+
+### One way to build it, two ways to use it
+`--show-prompt` and the real call use the same `build_prompt` and `build_request`. A debugging view with its own
+copy of the logic would sooner or later show something that isn't what is sent.
+
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
 exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs

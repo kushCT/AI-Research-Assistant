@@ -6,7 +6,8 @@ carries a verifiable source: **document, page and exact quote**.
 The design rule is *code decides, the LLM synthesizes*. Everything that can be
 deterministic (reading PDFs, searching, deciding whether the documents cover a question,
 verifying quotes, caching) is ordinary code. The LLM only writes an answer from passages
-the code gave it, and that answer is checked by code before it is shown.
+the code gave it, and that answer is checked by code before it is shown. (That check is Feature 5,
+not built yet: answers are labelled `UNVERIFIED` until then.)
 
 This is also a learning project: it is built one feature at a time, with each design
 decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature designs.
@@ -18,7 +19,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 | 1 | PDF → pages (extraction, normalization, content-addressed ids) | Done ([LLD](docs/lld/feature-1-pdf-to-pages.md)) |
 | 2 | Chunking (page slices with exact offsets) | Done ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Done ([design](docs/lld/feature-3-bm25.md)) |
-| 4 | Answer generation (OpenAI) | Planned |
+| 4 | Answer generation (OpenAI) | Done ([design](docs/lld/feature-4-answers.md)) |
 | 5 | Answer verification | Planned |
 | 6 | Coverage gate | Planned |
 | 7 | Evaluation harness | Planned |
@@ -71,16 +72,35 @@ They are computed when needed, not stored; this command shows them:
 ```
 
 Feature 3 finds the chunks that best match a question, by shared words (BM25). It shows where each
-hit comes from and why it ranked there; it doesn't write answers yet:
+hit comes from and why it ranked there:
 
 ```bash
 .venv/bin/python -m research_assistant.retrieval.search data/ "How many modules were inspected?"
 ```
 
+Feature 4 answers a question from those chunks, using OpenAI. It needs an API key in the
+`OPENAI_API_KEY` environment variable (set it in your shell profile, never in the code). The question
+and the chunks found are sent to OpenAI; a question costs about $0.0001.
+
+```bash
+.venv/bin/python -m research_assistant.answering.ask data/ "How many modules were inspected?"
+.venv/bin/python -m research_assistant.answering.ask data/ "How many modules were inspected?" --show-prompt
+```
+
+```
+UNVERIFIED: the quotes have not been checked against the PDFs.
+
+- 32 modules were inspected.
+    "Modules inspected 32"
+    01_text_manual.pdf, page 1 (label 1)
+```
+
+`--show-prompt` prints exactly what would be sent, without sending it; it is free and needs no key.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): designs of Features 1 to 3, and Feature 1's technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 to 4, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas

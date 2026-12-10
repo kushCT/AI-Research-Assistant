@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-10
-> **Current milestone:** Feature 4 — Answer generation (OpenAI), design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Feature 5 — Answer verification, design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`; answers are unverified until Feature 5. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -68,10 +68,7 @@ The project currently uses:
 - pypdf for PDF extraction, installed as `pypdf[crypto]` (adds `cryptography` for AES-encrypted PDFs)
 - pytest for testing; fpdf2 (test-only) to generate PDFs inside tests
 - JSONL for storing extracted document and page records
-
-Decided for later features (see `CLAUDE.md`):
-
-- **LLM provider: OpenAI.** All model calls live in one module so the provider can be swapped.
+- **LLM provider: OpenAI** (`openai` package, model `gpt-6-luna`). All model calls live in `answering/openai_client.py` so the provider can be swapped. The key comes from `OPENAI_API_KEY`.
 
 Other choices, such as embedding models and storage for search indexes, should be evaluated when their corresponding features are reached.
 
@@ -85,21 +82,30 @@ Do not introduce dependencies prematurely.
 AI-Research-assistant/
 │
 ├── research_assistant/
-│   ├── models.py              # Document, Page, Chunk (frozen dataclasses, no logic)
-│   ├── errors.py              # FailureReason, PdfExtractionError, describe_failure
-│   ├── text_normalization.py  # normalize_text
-│   ├── source_files.py        # find_pdfs, file_sha256, SourceFile (hashed once)
-│   ├── extractor.py           # PdfBackend/OpenPdf Protocols, PageExtractor, ExtractedDocument
-│   ├── pypdf_backend.py       # PypdfBackend: the only module importing pypdf
-│   ├── corpus_writer.py       # CorpusSink Protocol, JsonlCorpusWriter
-│   ├── corpus.py              # load_corpus: reads both JSONL files, refuses them if they disagree
-│   ├── chunking.py            # chunk_page, chunk_corpus (exact page slices), inspect CLI
-│   ├── tokenization.py        # tokenize: text -> search terms (chunks and questions)
-│   ├── search.py              # SearchHit, BM25Index (search, explain), search CLI
-│   └── ingest.py              # IngestPipeline, outcomes, IngestSummary, report, CLI (composition root)
+│   ├── common/
+│   │   ├── models.py              # Document, Page, Chunk (frozen dataclasses, no logic)
+│   │   └── text_normalization.py  # normalize_text
+│   ├── ingestion/
+│   │   ├── ingest.py              # IngestPipeline, outcomes, IngestSummary, report, CLI (composition root)
+│   │   ├── source_files.py        # find_pdfs, file_sha256, SourceFile (hashed once)
+│   │   ├── extractor.py           # PdfBackend/OpenPdf Protocols, PageExtractor, ExtractedDocument
+│   │   ├── pypdf_backend.py       # PypdfBackend: the only module importing pypdf
+│   │   └── errors.py              # FailureReason, PdfExtractionError, describe_failure
+│   ├── storage/
+│   │   ├── corpus_writer.py       # CorpusSink Protocol, JsonlCorpusWriter
+│   │   └── corpus.py              # load_corpus: reads both JSONL files, refuses them if they disagree
+│   ├── retrieval/
+│   │   ├── chunking.py            # chunk_page, chunk_corpus (exact page slices), inspect CLI
+│   │   ├── tokenization.py        # tokenize: text -> search terms (chunks and questions)
+│   │   └── search.py              # SearchHit, BM25Index (search, explain), search CLI
+│   └── answering/
+│       ├── llm.py                 # LlmClient Protocol, Completion, LlmError
+│       ├── openai_client.py       # OpenAIClient, build_request: the only module importing openai
+│       ├── question_answering.py  # build_prompt, answer_question, Claim, Answer
+│       └── ask.py                 # ask CLI (--show-prompt prints the request without sending it)
 │
-├── tests/                     # 191 tests; support.py (fakes), golden/ (snapshot of output)
-├── docs/lld/                  # Feature 1 LLD + technical notes, Feature 2 and 3 designs
+├── tests/                     # 244 tests + 24 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
+├── docs/lld/                  # Feature 1 LLD + technical notes, Feature 2, 3 and 4 designs
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -133,11 +139,15 @@ load_corpus(data/) -> Corpus(documents, pages)   corpus.py  (CorpusError if the 
    |
    v
 chunk_corpus(pages) -> list[Chunk]               chunking.py (in memory, never stored;
-   chunk.text == page.text[start:end])            inspect: python -m research_assistant.chunking data/
+   chunk.text == page.text[start:end])            inspect: python -m research_assistant.retrieval.chunking data/
    |
    v
 BM25Index(chunks).search(question) -> list[SearchHit(chunk, score)]   search.py (in memory;
-   tokenize() for chunks and question                                 python -m research_assistant.search data/ "question")
+   tokenize() for chunks and question                                 python -m research_assistant.retrieval.search data/ "question")
+   |
+   v
+answer_question(question, chunks, OpenAIClient()) -> Answer(claims, tokens)   question_answering.py
+   build_prompt -> build_request -> OpenAI -> Claim(text, quote, chunk)       python -m research_assistant.answering.ask data/ "question"
 ```
 
 ### Target pipeline
@@ -147,7 +157,7 @@ PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
 question -> [3 retrieve] -> [6 coverage gate] -> [4 LLM: claims + quotes] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1, 2, 3**.
+Numbers are feature numbers from `TODO.md`. Built so far: **1, 2, 3, 4**.
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
@@ -187,7 +197,7 @@ pages are kept).
   duplicates detected by `doc_id` before parsing (first by file name is kept); `IngestSummary`
   and `format_report` (empty and failed pages under separate headings); `main()` wires the
   concrete classes.
-- CLI: `python -m research_assistant.ingest <folder> [--out data]`. Exit codes: 0 written,
+- CLI: `python -m research_assistant.ingestion.ingest <folder> [--out data]`. Exit codes: 0 written,
   1 no readable PDFs (nothing written), 2 folder not found. An unexpected crash prints a
   traceback and also exits 1 (exit code 3 deferred, LLD D-8).
 
@@ -235,6 +245,18 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Replaceable engine** (F3-8, ARCHITECTURE D10): callers use only `search()`; `explain()` is BM25-only.
 - **On `pdfs/`:** 18 of 19 sample questions rank the answer first, the other second. The questions were
   written after reading the PDFs, so this is a regression check, not a quality measure.
+
+## 5d. Implemented Feature — Feature 4: answer generation
+
+**Status:** Approved 2026-12-10. Design:
+`docs/lld/feature-4-answers.md` (decisions F4-1…F4-8); signatures: `API.md`. 53 tests + 24 paid.
+
+- **Prompt:** instructions, the top 5 chunks as numbered passages (no neighbours, F4-6), the question.
+- **Reply:** claims with a quote and a passage number; code turns the number into file and page (F4-2, F4-3).
+- **Failures raise `LlmError`** (F4-4). No search hits: no call (F4-5).
+- **`gpt-6-luna`** (F4-1), chosen over a local 7B model and `gpt-6.1-terra` on 24 questions.
+- **Quotes are not checked** until Feature 5; `ask` labels answers `UNVERIFIED`.
+- **Live run on `pdfs/`:** 24 of 24 passed, about $0.0025. A regression check, not a quality measure.
 
 ## 6. Test PDF Dataset
 
@@ -334,6 +356,10 @@ Chunks only choose where to cut; page text stays the single source of truth for 
 
 Only `search(question, top_k) -> list[SearchHit]` is used outside the search module, so Elasticsearch or OpenSearch can replace `BM25Index`. `[]` means "nothing matched"; a failure must raise (ARCHITECTURE D10).
 
+### Decision 12: The model returns numbers and quotes; code supplies the sources
+
+The model never writes a file name or page. All calls go through `LlmClient.complete_json`; a failed call raises and never looks like "no answer" (ARCHITECTURE D11).
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -370,6 +396,8 @@ Only `search(question, top_k) -> list[SearchHit]` is used outside the search mod
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW" (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
+22. Answers are unverified until Feature 5. Even a real quote may support only part of a claim.
+23. The model's wording can vary between runs, and it only sees what search found.
 
 Do not fix all these limitations immediately. Evaluate them when they become relevant to the product requirements.
 
@@ -382,7 +410,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 | 1 | PDF → pages | Text extraction, normalization, content-addressed ids | No | Done, approved 2026-12-09 |
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Done, approved 2026-12-09 |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Done, approved 2026-12-10 |
-| 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Pending |
+| 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Done, approved 2026-12-10 |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
 | 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
@@ -434,6 +462,10 @@ Update this section after meaningful learning sessions.
 | Inverted index | Introduced | Like the index at the back of a book |
 | Replaceable boundary without an interface class | Discussed | User asked for a later move to Elasticsearch without extra abstractions now |
 | Keyword vs semantic search | Introduced | Warranty exercise answered correctly (semantic: "warranty" ≈ "coverage"; BM25 scores 0 with no shared words). Embedding = vector of meaning; BM25 strong on exact terms ("Q2 2025"), weak on synonyms. Forecast-vs-Actual question: answered "keyword" (half right: BM25 gets the period but not forecast vs actual; semantic risks the wrong period; neither resolves the ambiguity — code must, TODO Fix 5) |
+| Grounding and hallucination | Discussed | User asked whether the model could make up information |
+| Prompt assembly (RAG) | Discussed | User asked to see the exact prompt and specified `--show-prompt` |
+| Structured output vs truth | Introduced | Why answers say `UNVERIFIED`; question not yet answered (§11) |
+| Choosing a model, tokens and cost | Discussed | User asked for a local vs OpenAI comparison and for cost estimates before paid runs |
 | Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
 | RAG evaluation | Not started | Feature 7 |
 
@@ -477,13 +509,25 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 3d: docs | Done, approved |
 | Feature 3 final approval | Given 2026-12-10 |
 
-Feature 4 starts with a design for approval; no code before that.
+### Feature 4 — steps
+
+| Step | Status |
+|---|---|
+| Design, with local and OpenAI models compared | Approved 2026-12-10 |
+| Modules and tests grouped into folders (user's request) | Done, approved |
+| 4a: OpenAI client | Done, approved |
+| 4b: claims with sources | Done, approved |
+| 4c: `ask` command, `--show-prompt`, live tests | Done, approved |
+| 4d: docs | Done, approved |
+| Feature 4 final approval | Given 2026-12-10 |
+
+Feature 5 starts with a design for approval; no code before that.
 
 ### Open questions
 
 - Should citations always show both numbers ("p. 1, PDF page 4")?
 - Repeated passages (the "Implementation note" on five pages of `03`) can fill the search results. Do the real PDFs do this? (Footers need nothing: idf discounts them, F3-7.)
-- Should Feature 4 also give the LLM the neighbouring chunks of a hit?
+- Feature 5: how exact must a quote be, how short may it be, and what happens to an answer with one bad quote? (TODO)
 - What does the real PDF pile look like (count, length, scanned, tables, headings, language)? Decides the deferred headings/tables work and `max_words`.
 
 ### Unanswered exercises
@@ -510,10 +554,12 @@ Feature 4 starts with a design for approval; no code before that.
 - What would go wrong if contractions were expanded in questions but not in chunks?
 - Chunk A has "inverter" once in 50 terms, chunk B twice in 400. Which ranks higher, and which setting would favour B?
 - "What is the battery capacity?" finds "System capacity 12.4 kW": what could code check to notice, and why isn't "reject scores below 2" a good rule?
+- `ask` gives a wrong answer. What does `--show-prompt` tell you about whether search or the model is at fault?
+- The schema only allows passage numbers that exist. Which citation mistake does that prevent, and which can still happen?
 
 ### Immediate next action
 
-Start the Feature 4 (answer generation) design and present it for approval before writing code: prompt, structured claims with quotes, token budget, neighbouring chunks, errors from the API.
+Start the Feature 5 (answer verification) design and present it for approval before writing code. Its open questions are in `TODO.md`.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -777,6 +823,35 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The Feature 4 design. `OPENAI_API_KEY` is needed before Feature 4 runs.
 
 **User approval / feature status:** Feature 3 approved 2026-12-10; merged into `main`.
+
+### 2026-12-10 (Feature 4)
+
+**Feature / topic:** Feature 4: answer generation (design, 4a–4d)
+
+**What was completed:**
+- Compared a local model, `gpt-6-luna` and `gpt-6.1-terra` on 24 questions before designing.
+- Modules and tests grouped into folders by pipeline step. Paths in earlier log entries are the old ones.
+- 4a: `OpenAIClient`, tested against a fake server. 4b: `answer_question`. 4c: `ask`, `--show-prompt` and paid live tests. 4d: docs.
+
+**Concepts learned:**
+- Grounding, hallucination, RAG, structured output vs truth, tokens and cost (introduced or discussed; see §10).
+
+**Questions still unresolved:**
+- See §11 (two new exercises); the Feature 5 questions in `TODO.md`; what the real PDFs look like.
+
+**Technical decisions made:**
+- F4-1…F4-8, ARCHITECTURE D11. Deferred with triggers: neighbouring chunks, a local model, a model option.
+- The user wants a token and cost estimate before any paid run.
+
+**Files changed:**
+- `research_assistant/answering/` (new); every other module moved into a folder; `tests/` mirrors it; `tests/sample_questions.py` (new); `pyproject.toml`
+- `docs/lld/feature-4-answers.md` (new), the other design docs, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 244 passed. Live: 24 passed, about $0.0025 (run before `--show-prompt` was added; a test confirms that the request is unchanged).
+
+**Next session's first task:** The Feature 5 design.
+
+**User approval / feature status:** Feature 4 approved 2026-12-10; merged into `main`.
 
 ### Session template
 

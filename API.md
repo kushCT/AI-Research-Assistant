@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Features 1 to 3).
+Contracts between modules and for the command line, as implemented (Features 1 to 4).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.common.models`)
@@ -125,6 +125,36 @@ python -m research_assistant.retrieval.search <data> "<question>" [--top-k 5]
 ```
 Prints the search terms, then each hit's source, score, points per term and the lines containing a
 term. Exit codes: 0 search ran (also when nothing matched), 1 corpus can't be loaded, 2 usage error.
+
+## `research_assistant.answering.llm`
+- `LlmError`: the model gave no usable reply. The message is written for the user.
+- `Completion(data, input_tokens, output_tokens)` (frozen): the reply's JSON object and the tokens billed.
+- `LlmClient` (Protocol): `complete_json(instructions, prompt, schema) -> Completion`. Raises `LlmError` on
+  any failure.
+
+## `research_assistant.answering.openai_client`
+The only module that imports openai.
+- `OpenAIClient(model="gpt-6-luna", timeout=30.0)`: an `LlmClient`. Raises `LlmError` if `OPENAI_API_KEY` is
+  not set. Temporary failures are retried twice.
+- `build_request(instructions, prompt, schema, model="gpt-6-luna") -> dict`: everything sent to OpenAI except
+  the API key.
+- `cost_in_dollars(input_tokens, output_tokens) -> float`: estimate for `gpt-6-luna`.
+
+## `research_assistant.answering.question_answering`
+- `answer_question(question, chunks, llm) -> Answer`: one model call, or none if `chunks` is empty. Raises
+  `LlmError` if the call fails or the reply has the wrong format.
+- `Answer(claims, input_tokens, output_tokens)` (frozen). No claims means the chunks don't answer the question.
+- `Claim(text, quote, chunk)` (frozen). `chunk` gives the file and page. **`quote` is not checked** (Feature 5).
+- `build_prompt(question, chunks) -> (instructions, prompt, schema)`: the arguments for `complete_json`.
+
+### Ask CLI
+```bash
+python -m research_assistant.answering.ask <data> "<question>" [--top-k 5] [--show-prompt]
+```
+Prints the claims with quotes and sources, then the tokens used and the estimated cost. With `--show-prompt` it
+prints the instructions, input, response schema and settings instead, without creating a client or needing a
+key. Exit codes: 0 done (also when there is no answer), 1 corpus can't be loaded or the model call failed, 2
+usage error.
 
 ## `research_assistant.ingestion.ingest`
 - `IngestPipeline(extractor, sink).run(paths) -> Iterator[FileOutcome]`: one outcome per file,

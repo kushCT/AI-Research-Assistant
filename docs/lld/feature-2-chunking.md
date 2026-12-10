@@ -84,7 +84,7 @@ budget is whole in the next chunk. That is all. In particular:
 - A sentence that starts earlier is cut in both chunks.
 - A fact longer than the overlap (a five-line procedure) is split. Quote verification won't notice:
   it checks that quotes are verbatim, not that the answer is complete. Giving the LLM the
-  neighbouring chunk is a Feature 4 decision.
+  neighbouring chunk was left to Feature 4, which doesn't (F4-6).
 - The pieces of a line longer than `max_words` never overlap (a 250-word piece can't fit beside
   another), so such lines are cut every `max_words` words wherever that falls.
 - Overlap repeats text, so two neighbouring chunks can match the same question. Feature 3 keeps
@@ -130,8 +130,8 @@ checked; only our writer produces these files.
 - **Chunks across page breaks:** breaks F2-1.
 - **LangChain / LlamaIndex splitters:** large dependencies, and they strip and re-join whitespace,
   so their chunks are not exact slices.
-- **Token counts (`tiktoken`):** words (~0.75 per token) are enough for a size limit; Feature 4 counts
-  real tokens for its budget.
+- **Token counts (`tiktoken`):** words (~0.75 per token) are enough for a size limit. Feature 4
+  didn't need them either: OpenAI reports the tokens used with each reply.
 
 ## 8. Known limitations and deferred work (with triggers)
 

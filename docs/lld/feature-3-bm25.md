@@ -144,7 +144,7 @@ limit throughput; and another engine will rank somewhat differently. The sample 
 - **Repeated passages** can fill the results: the same "Implementation note" is on five pages of `03`.
   Trigger: real PDFs do this.
 - **Saving the index to disk.** Trigger: building it makes commands noticeably slow on the real PDFs.
-- **Neighbouring chunks for the LLM:** decided in Feature 4.
+- **Neighbouring chunks for the LLM:** not sent (decided in Feature 4, F4-6).
 - **Tokenizing gaps:** words hyphenated across lines (`inspec-` / `tion`); `v1.2` gives `v1`, `2`; `.5`
   gives `5`; `dont` without an apostrophe; names that are stopwords ("IT", "Model A"). Trigger: real
   PDFs or questions contain them.

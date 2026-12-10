@@ -22,9 +22,13 @@ question ───────────────────────�
                                                 │
                                    [5 verify: every quote verbatim on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1, 2, 3**.
+Numbers are feature numbers (see TODO.md). Built so far: **1, 2, 3, 4**. Until 5 is built,
+answers are shown with the label `UNVERIFIED`.
 
 ## Modules
+The package has one folder per pipeline step, and `tests/` mirrors it: `common/` (shared types and text
+normalization), `ingestion/`, `storage/`, `retrieval/`, `answering/`.
+
 Feature 1's modules, their responsibilities and the reasoning behind them are described in
 its low-level design: [docs/lld/feature-1-pdf-to-pages.md](docs/lld/feature-1-pdf-to-pages.md)
 (§3–§4), with implementation detail in [LLD_TECHNICAL_NOTES.md](docs/lld/LLD_TECHNICAL_NOTES.md).
@@ -41,9 +45,14 @@ Feature 3 ([design](docs/lld/feature-3-bm25.md)): `tokenization.py` turns text i
 chunks and questions alike; `search.py` ranks chunks for a question with BM25 and has a command to
 try it.
 
+Feature 4 ([design](docs/lld/feature-4-answers.md)): `llm.py` says what the rest of the code knows about a
+model; `openai_client.py` (the only module importing openai) sends one request and returns JSON;
+`question_answering.py` builds the prompt and turns the reply into claims with sources; `ask.py` is the
+command that connects loading, chunking, search and the model.
+
 ## Decisions
-These are project-wide decisions, numbered D1–D10. Feature LLDs number their own decisions
-with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+These are project-wide decisions, numbered D1–D11. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
 
 ### D1. Page is the unit of citation (Feature 1)
 The brief requires "document and page". Page boundaries exist only at extraction
@@ -116,3 +125,10 @@ The rest of the system uses only `search(question, top_k) -> list[SearchHit]`. T
 text, the results are our own types, and `[]` means "nothing matched": a failed search must raise, or
 an outage would look like "not in your documents". Today `BM25Index` implements it in memory;
 Elasticsearch or OpenSearch could later. No `Protocol` until there is a second implementation.
+
+### D11. The model returns numbers and quotes; code supplies the sources (Feature 4)
+The model sees numbered passages and returns claims, each with a passage number and a quote. Code turns the
+number into a file and page, so a citation can't name a source that doesn't exist. All model calls go
+through `LlmClient.complete_json`, so the provider can be swapped. A failed call raises `LlmError`; only a
+valid, empty list of claims means "the passages don't answer this". `LlmClient` is a `Protocol`, unlike
+search (D10), because it already has two implementations: OpenAI and the fake model in the tests.
