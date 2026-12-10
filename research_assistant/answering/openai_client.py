@@ -15,9 +15,29 @@ import openai
 from research_assistant.answering.llm import Completion, LlmError
 
 DEFAULT_MODEL = "gpt-6-luna"
+INPUT_PRICE, OUTPUT_PRICE = 0.10, 0.50   # dollars per million tokens of DEFAULT_MODEL, 2026-12-10
 DEFAULT_TIMEOUT = 30.0    # seconds per attempt; the package's own default is 10 minutes
 MAX_RETRIES = 2           # only for temporary failures; the package waits longer each time
 MAX_OUTPUT_TOKENS = 800   # limits the cost of one reply
+
+
+def cost_in_dollars(input_tokens: int, output_tokens: int) -> float:
+    """Estimate for DEFAULT_MODEL. OpenAI's bill is what counts: prices change."""
+    return (input_tokens * INPUT_PRICE + output_tokens * OUTPUT_PRICE) / 1_000_000
+
+
+def build_request(instructions: str, prompt: str, schema: dict, model: str = DEFAULT_MODEL) -> dict:
+    """Everything sent to OpenAI except the API key, which the package adds as an HTTP header."""
+    return {
+        "model": model,
+        "instructions": instructions,
+        "input": prompt,
+        "text": {"format": {"type": "json_schema", "name": "reply", "schema": schema, "strict": True}},
+        "reasoning": {"effort": "none"},   # on by default, and billed as output
+        "max_output_tokens": MAX_OUTPUT_TOKENS,
+        "truncation": "disabled",          # a prompt that is too long fails instead of losing its start
+        "store": False,                    # by default OpenAI keeps replies for at least 30 days
+    }
 
 
 class OpenAIClient:
@@ -37,15 +57,7 @@ class OpenAIClient:
         """
         try:
             response = self._client.responses.create(
-                model=self._model,
-                instructions=instructions,
-                input=prompt,
-                text={"format": {"type": "json_schema", "name": "reply", "schema": schema, "strict": True}},
-                reasoning={"effort": "none"},   # on by default, and billed as output
-                max_output_tokens=MAX_OUTPUT_TOKENS,
-                truncation="disabled",          # a prompt that is too long fails instead of losing its start
-                store=False,                    # by default OpenAI keeps replies for at least 30 days
-            )
+                **build_request(instructions, prompt, schema, self._model))
         except openai.OpenAIError as e:
             raise LlmError(self._describe(e)) from e
         return Completion(_parse(response), response.usage.input_tokens, response.usage.output_tokens)

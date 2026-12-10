@@ -49,12 +49,17 @@ def answer_question(question: str, chunks: Sequence[Chunk], llm: LlmClient) -> A
     """
     if not chunks:
         return Answer(claims=(), input_tokens=0, output_tokens=0)
-    completion = llm.complete_json(INSTRUCTIONS, _prompt(question, chunks), _schema(len(chunks)))
+    completion = llm.complete_json(*build_prompt(question, chunks))
     claims = completion.data.get("claims")
     if not isinstance(claims, list):
         raise LlmError("The model's reply does not have the expected format: no list of claims.")
     return Answer(claims=tuple(_claim(item, chunks) for item in claims),
                   input_tokens=completion.input_tokens, output_tokens=completion.output_tokens)
+
+
+def build_prompt(question: str, chunks: Sequence[Chunk]) -> tuple[str, str, dict]:
+    """The instructions, prompt and schema for complete_json. Also what ask --show-prompt displays."""
+    return INSTRUCTIONS, _prompt(question, chunks), _schema(len(chunks))
 
 
 def _prompt(question: str, chunks: Sequence[Chunk]) -> str:

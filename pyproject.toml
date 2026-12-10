@@ -25,3 +25,5 @@ include = ["research_assistant*"]   # with its subfolders; not tests/, pdfs/ or 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["live: calls the real OpenAI API, which costs money (about $0.003 for all of them)"]
+addopts = "-m 'not live'"   # so they only run when asked for: pytest -m live -s
