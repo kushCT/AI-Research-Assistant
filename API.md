@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Features 1 to 6).
+Contracts between modules and for the command line, as implemented (Features 1 to 7).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.common.models`)
@@ -165,6 +165,72 @@ quote could not be confirmed, then the tokens used and the estimated cost. With 
 prints the instructions, input, response schema and settings instead, without creating a client or needing a
 key. Exit codes: 0 done (also when there is no answer or every quote failed), 1 corpus can't be loaded or the model call failed, 2
 usage error.
+
+## `research_assistant.evaluation.dataset`
+- `load_dataset(folder, corpus) -> Dataset`: raises `DatasetError` naming the problem if the files are malformed, disagree,
+  or don't fit the ingested PDFs (exactly the same files; every quote on its page exactly once, ignoring whitespace).
+- `Dataset(name, version, questions)`, `Question(id, text, sources, expected_answer, notes)` and
+  `Source(doc_id, page_number, start, end, text)` (all frozen). No sources: the documents don't answer the question.
+
+### Dataset format
+`questions.json`:
+```json
+{"dataset": "pumps", "version": 1, "questions": [{"id": "Q-01", "question": "How often is the pump serviced?"}]}
+```
+`ground_truth.json`, with the same questions in the same order:
+```json
+{"dataset": "pumps", "version": 1,
+ "documents": [{"file_name": "pump.pdf", "doc_id": "<SHA-256 of the file>"}],
+ "answers": [{"id": "Q-01", "question": "How often is the pump serviced?", "expected_answer": "Twice a year.",
+              "support": "answered", "flags": [],
+              "sources": [{"file_name": "pump.pdf", "page_number": 3, "quote": "Service the pump twice a year."}]}]}
+```
+`doc_id` is in ingest's `documents.jsonl`. For a question that the documents don't answer, `support` is `"not_answered"`
+and `sources` is empty. `flags` and the optional `missing_information` are notes shown to the person grading. Other fields are ignored.
+
+## `research_assistant.evaluation.retrieval`
+- `Settings(max_words, overlap_lines, k1, b)` (frozen): the defaults are the app's.
+- `rank_sources(questions, pages, settings) -> list[Ranking]`: one per question that has sources.
+- `Ranking(question_id, ranks, words)` (frozen): `.recall_at(k)`, `.recall_within(words)`, `.reciprocal_rank()`.
+- `source_rank(source, chunks) -> int | None`: position of the first chunk containing the whole source.
+
+### Retrieval evaluation CLI
+```bash
+python -m research_assistant.evaluation.retrieval <dataset> <data> [--max-words N …] [--overlap-lines N …] [--k1 X …] [--b X …] [--words 1100]
+```
+Prints each source's rank and the scores; with other values, compares every combination with today's settings. Free.
+Exit codes: 0 measured, 1 corpus or dataset can't be used, 2 usage error.
+
+## `research_assistant.evaluation.answers`
+- `find_passages(questions, corpus)`: each question with the chunks that `ask` would send by default.
+- `highest_cost(question, passages) -> (tokens, dollars)`: estimated input tokens, and the cost of the longest reply.
+- `ask_all(work, llm, max_cost) -> Iterator[Reply]`: stops before a call that could exceed `max_cost`, by estimate.
+- `Reply(question_id, question, passages, answer, error)` (frozen): a failed call has an `error` and no `answer`.
+- `describe_conditions(dataset, corpus) -> dict`: settings, prompt, model, PDF ids and Git commit.
+- `save_run(path, conditions, replies)`, `load_run(path) -> (conditions, replies)`.
+
+### Answer run CLI
+```bash
+python -m research_assistant.evaluation.answers <dataset> <data> [--send] [--max-cost 0.02]
+```
+Without `--send`: prints the estimate, sends nothing and needs no key. With it: one call per question that search finds
+passages for, saved after every reply to `<dataset>/runs/<time>.json`. Exit codes: 0 estimated or every question
+answered without an error, 1 a call failed, the cost limit was reached, or the corpus, dataset or key can't be used, 2 usage error.
+
+## `research_assistant.evaluation.report`
+- `match_replies(dataset, replies) -> list[Item]`: pairs replies with questions and applies `verify_answer`. Raises
+  `DatasetError` if a question has changed since the run. Failed calls are left out.
+- `Item(question, reply, shown)` (frozen): `.sources_sent()`; `.clear_cause()` is `None` if a person has to decide.
+- `Grade(claims, complete, cause)`: a person's judgement of one answer.
+- `find_problems(item, grade) -> dict[str, str] | None`: problem → cause. `{}` is a correct answer, `None` not fully graded.
+- `describe(items, grades, replies, total) -> str`: the report.
+
+### Report CLI
+```bash
+python -m research_assistant.evaluation.report <dataset> <data> <run.json> [--grade]
+```
+Prints the scores of a saved run. `--grade` first asks for the grades that are missing and saves them after each question
+to `<run>.grades.json`; it can be stopped and continued. Free. Exit codes: 0 reported, 1 a file can't be used, 2 usage error.
 
 ## `research_assistant.ingestion.ingest`
 - `IngestPipeline(extractor, sink).run(paths) -> Iterator[FileOutcome]`: one outcome per file,

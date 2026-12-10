@@ -367,6 +367,40 @@ You can't tell what a new sentence does by reading it. Measure before, change on
 everything else. Replies vary, so one try shows little: the old prompt was right 8 times out of 10, and 10 out of 10
 could still have been luck. Thirty tries made that very unlikely.
 
+## Feature 7: measuring quality
+
+### Passing tests and good answers are different things
+Every sample question passed. On real documents, 2 of 12 answers were correct and complete. Tests show that the code does what we
+meant; an evaluation shows whether that is good enough.
+
+### Every score hides something
+For sources at ranks 1 and 8, MRR is a perfect 1.0 and Recall@5 is 0.5. MRR asks how soon the first useful passage
+comes, recall asks how much of the evidence arrived. Before trusting a score, ask what could go wrong without changing it.
+
+### Compare like with like
+400-word chunks beat 150-word ones on Recall@5 (0.72 to 0.62), but five of them hold far more text. For the same number of
+words, they are about equal (0.68 and 0.69).
+
+### Find the broken step before fixing anything
+When every source was sent, two answers were right and our own check removed the other two. When one was missing, no answer
+was complete. Without that split we might have spent days on the prompt, which wasn't the main problem.
+
+### A real quote can support a false claim
+A quote check proves that the words are on the page. It doesn't prove what they are about: `Owned by the
+maintenance team` may describe the tank, not the pump. That takes reading, so a person graded it.
+
+### A strict check has a price
+Our quote check stopped three quotes that weren't exact, and two of those claims looked right. Feature 6's lesson again: count
+what a filter blocks by mistake as well as what it catches.
+
+### Save the expensive, varying part
+Replies cost money and differ each time; scoring is free and exact. Saving the replies separates the two, so a new
+report or a changed check can be tried on the same replies.
+
+### Small datasets find problems; they don't prove improvements
+With 12 questions, one question moves a score by 0.08. And settings chosen because they suit these 12 questions may
+suit no others (*overfitting*). Confirm a change on questions that weren't used to choose it.
+
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
 exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs

@@ -4,9 +4,9 @@
 >
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
-> **Last updated:** 2026-12-10
-> **Current milestone:** Feature 7 — Evaluation harness, design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Last updated:** 2026-12-11
+> **Current milestone:** Feature 8 — Semantic + hybrid search, design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. **Feature 7 (evaluation) approved 2026-12-11** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -98,15 +98,20 @@ AI-Research-assistant/
 │   │   ├── chunking.py            # chunk_page, chunk_corpus (exact page slices), inspect CLI
 │   │   ├── tokenization.py        # tokenize: text -> search terms (chunks and questions)
 │   │   └── search.py              # SearchHit, BM25Index (search, explain), search CLI
-│   └── answering/
-│       ├── llm.py                 # LlmClient Protocol, Completion, LlmError
-│       ├── openai_client.py       # OpenAIClient, build_request: the only module importing openai
-│       ├── question_answering.py  # build_prompt, answer_question, Claim, Answer
-│       ├── verification.py        # verify_answer: is each quote in the cited passage?
-│       └── ask.py                 # ask CLI (--show-prompt prints the request without sending it)
+│   ├── answering/
+│   │   ├── llm.py                 # LlmClient Protocol, Completion, LlmError
+│   │   ├── openai_client.py       # OpenAIClient, build_request: the only module importing openai
+│   │   ├── question_answering.py  # build_prompt, answer_question, Claim, Answer
+│   │   ├── verification.py        # verify_answer: is each quote in the cited passage?
+│   │   └── ask.py                 # ask CLI (--show-prompt prints the request without sending it)
+│   └── evaluation/                # measures the app; the app never imports it
+│       ├── dataset.py             # load_dataset: questions with known sources, refused if they don't fit the PDFs
+│       ├── retrieval.py           # Recall@K, recall within N words, MRR; compares settings (free)
+│       ├── answers.py             # asks every question and saves the replies (estimate only without --send)
+│       └── report.py              # a person's grades, scores, cause of each problem (free)
 │
-├── tests/                     # 295 tests + 43 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
-├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 6
+├── tests/                     # 359 tests + 43 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
+├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 7
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -161,7 +166,7 @@ PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
 question -> [3 retrieve] -> [4 LLM: claims + quotes, or no claims (6)] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1 to 6**.
+Numbers are feature numbers from `TODO.md`. Built so far: **1 to 7** (7 measures the pipeline; it is not a step in it).
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
@@ -285,6 +290,20 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
   went from 2 in 10 to 0 in 30.
 - **Found for Feature 8:** search misses the answer to 2 of 12 reworded questions.
 
+## 5g. Implemented Feature — Feature 7: evaluation
+
+**Status:** Approved 2026-12-11. Design: `docs/lld/feature-7-evaluation.md`
+(decisions F7-1…F7-6); signatures and dataset format: `API.md`. 64 tests.
+
+- **Dataset:** 4 real product PDFs (29 pages), 12 answerable and 3 unanswerable questions. It and its runs are kept outside the
+  public repo.
+- **Who decides (F7-1):** code scores ranks, quotes, pages and cost; a person judges support and completeness.
+- **Saved replies (F7-2):** scoring is free and repeatable.
+- **Search baseline:** Recall@5 0.61, MRR 0.84, every source in the top 5 for 4 of 12 questions.
+- **Answer baseline (one run, graded by the user):** 2 of 12 correct and complete; 3 of 3 unanswerable ones without a claim;
+  11 of 12 shown claims supported, 1 false. Causes: retrieval in 8 questions, verification in 2, generation in 1.
+- **No setting changed:** 12 questions are too few.
+
 ## 6. Test PDF Dataset
 
 A synthetic PDF dataset (generated with ReportLab, standard Helvetica fonts, A4) is stored in `pdfs/`.
@@ -395,6 +414,10 @@ Verification is code, never a similarity score. It proves that the words are on 
 
 Code refuses only when search finds nothing. Whether the passages answer the question depends on meaning, so the model decides and live tests check it (ARCHITECTURE D13). This replaces the early idea of not calling the model when key terms are missing.
 
+### Decision 15: Quality is measured from saved replies, and a person judges meaning
+
+Code scores what has an exact answer. Each problem gets a cause, which says what to improve next. Real datasets stay outside the public repository (ARCHITECTURE D14).
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -431,8 +454,9 @@ Code refuses only when search finds nothing. Whether the passages answer the que
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW"; the model has to recognise that, which is tested but not guaranteed (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
-22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes).
+22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right.
 23. The model's wording can vary between runs, and it only sees what search found.
+24. On the real PDFs, search missed at least one source for 8 of 12 questions, and none of those answers was complete (Feature 7).
 
 Do not fix all these limitations immediately. Evaluate them when they become relevant to the product requirements.
 
@@ -448,7 +472,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Done, approved 2026-12-10 |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Done, approved 2026-12-10 |
 | 6 | Coverage (no gate) | Recognising questions the documents don't answer | Yes | Done, approved 2026-12-10 |
-| 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
+| 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Done, approved 2026-12-11 |
 | 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
 | 9 | Answer cache | Deterministic replay | No | Pending |
 
@@ -506,7 +530,7 @@ Update this section after meaningful learning sessions.
 | Testing a prompt change | Introduced | Before and after, one change, repeated tries; user approved extra tries for stronger evidence |
 | Choosing a model, tokens and cost | Discussed | User asked for a local vs OpenAI comparison and for cost estimates before paid runs |
 | Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
-| RAG evaluation | Not started | Feature 7 |
+| RAG evaluation | Discussed | User specified the metrics, asked for a diagnosis of the search misses, and graded the first run. Questions not yet answered (§11) |
 
 Update statuses based on what the user can explain independently, not merely what the assistant has explained.
 
@@ -580,14 +604,25 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 6c: docs | Done, approved |
 | Feature 6 final approval | Given 2026-12-10 |
 
-Feature 7 starts with a design for approval; no code before that.
+### Feature 7 — steps
+
+| Step | Status |
+|---|---|
+| Design | Approved 2026-12-10 |
+| 7a: dataset and search scores | Done, approved |
+| 7b: answer runs, grading, report | Done, approved |
+| 7c: first paid run, graded by the user | Done, approved |
+| 7d: docs | Done, approved |
+| Feature 7 final approval | Given 2026-12-11 |
+
+Feature 8 starts with a design for approval; no code before that.
 
 ### Open questions
 
 - Should citations always show both numbers ("p. 1, PDF page 4")?
 - Repeated passages (the "Implementation note" on five pages of `03`) can fill the search results. Do the real PDFs do this? (Footers need nothing: idf discounts them, F3-7.)
-- Feature 7: which real questions, on which real PDFs, should quality be measured with?
-- What does the real PDF pile look like (count, length, scanned, tables, headings, language)? Decides the deferred headings/tables work and `max_words`.
+- Who could write more evaluation questions, and review the expected answers? Needed before changing a setting because of the scores.
+- Are the four product PDFs (text, tables, headings, English) typical of the whole pile? Decides the deferred headings/tables work and `max_words`.
 
 ### Unanswered exercises
 
@@ -620,10 +655,13 @@ Feature 7 starts with a design for approval; no code before that.
 - `ask` prints "Quotes found on the cited pages". What do you know for certain, and what must you still check?
 - The model answers "32 modules were replaced" and quotes `Modules inspected 32`. Would Feature 5 remove it, and why?
 - Why is "the passages that search found do not answer this" always safe to say, while "the document does not say" isn't?
+- A question needs two sources, and search finds only one, at rank 1. What are its MRR and Recall@5, and which warns you?
+- Sources at ranks 1, 1, 39 and 6: what are Recall@5 and MRR, and which would make you think all is well?
+- (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
 
-Start the Feature 7 (evaluation harness) design and present it for approval before writing code. Ask the user for real PDFs and 10 to 20 real questions (keep them out of Git).
+When the user approves starting it, the Feature 8 design, presented for approval before writing code: embeddings combined with BM25, compared with simple word-form matching on the free search scores.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -972,6 +1010,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The Feature 7 design.
 
 **User approval / feature status:** Feature 6 approved 2026-12-10; merged into `main`.
+
+### 2026-12-11 (Feature 7)
+
+**Feature / topic:** Feature 7: evaluation (design, 7a–7d)
+
+**What was completed:**
+- 7a: dataset loading and search scores. The misses were diagnosed: mostly different wording or word forms.
+- 7b: answer runs, grading, report. 7c: one paid run (15 calls, about $0.0034), graded by the user. 7d: docs.
+
+**Concepts learned:**
+- Recall, MRR, fair comparison of chunk sizes, finding the failing step, overfitting (introduced or discussed; see §10).
+
+**Questions still unresolved:**
+- See §11 (three new exercises, two open questions).
+
+**Technical decisions made:**
+- F7-1…F7-6, ARCHITECTURE D14. No settings changed. Deferred with triggers: a second model as judge, several causes per answer.
+- The user decided that the product PDFs are not confidential, so passages may be sent to OpenAI.
+
+**Files changed:**
+- `research_assistant/evaluation/`, `tests/evaluation/` (new)
+- `docs/lld/feature-7-evaluation.md` (new), the Feature 3, 5 and 6 designs, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 359 passed. The 43 live tests were not run: the prompt, model and settings did not change.
+
+**Next session's first task:** The Feature 8 design, once the user approves starting it.
+
+**User approval / feature status:** Feature 7 approved 2026-12-11; merged into `main`.
 
 ### Session template
 

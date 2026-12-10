@@ -86,7 +86,8 @@ every decision it can make *reliably*.
 - **A gate only for numbers and years** ("2019"), which have no synonyms: caught 2 of 13 and refused no good question.
   The model already handled both. Trigger: a false answer about a number that isn't in the documents.
 - **Removing claims such as "does not specify" in code:** misses other wordings and could remove true claims.
-- **Asking a second model whether the question is covered:** another cost and another guess. Reconsider in Feature 7.
+- **Asking a second model whether the question is covered:** another cost and another guess. Reconsidered in
+  Feature 7: not now.
 
 ## 7. Known limitations
 

@@ -22,11 +22,12 @@ question ───────────────────────�
                                                 │
                                    [5 verify: every quote on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1 to 6**.
+Numbers are feature numbers (see TODO.md). Built so far: **1 to 7**. Feature 7 (evaluation) is not a
+step in the pipeline: it runs the pipeline on questions with known answers and scores it.
 
 ## Modules
 The package has one folder per pipeline step, and `tests/` mirrors it: `common/` (shared types and text
-normalization), `ingestion/`, `storage/`, `retrieval/`, `answering/`.
+normalization), `ingestion/`, `storage/`, `retrieval/`, `answering/`. `evaluation/` measures the others, and none of them imports it.
 
 Feature 1's modules, their responsibilities and the reasoning behind them are described in
 its low-level design: [docs/lld/feature-1-pdf-to-pages.md](docs/lld/feature-1-pdf-to-pages.md)
@@ -52,9 +53,13 @@ command that connects loading, chunking, search and the model.
 Feature 5 ([design](docs/lld/feature-5-verification.md)): `verification.py` looks up each quote in the cited
 chunk and sorts the claims into verified and rejected. No model, no I/O.
 
+Feature 7 ([design](docs/lld/feature-7-evaluation.md)): `dataset.py` loads questions with known sources and refuses them if
+they don't fit the PDFs; `retrieval.py` scores search; `answers.py` asks the model every question and saves the
+replies; `report.py` collects a person's grades and prints the scores.
+
 ## Decisions
-These are project-wide decisions, numbered D1–D13. Feature LLDs number their own decisions
-with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4, F5-1 … for Feature 5, F6-1 … for Feature 6); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+These are project-wide decisions, numbered D1–D14. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4, F5-1 … for Feature 5, F6-1 … for Feature 6, F7-1 … for Feature 7); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
 
 ### D1. Page is the unit of citation (Feature 1)
 The brief requires "document and page". Page boundaries exist only at extraction
@@ -147,3 +152,10 @@ code can't tell a synonym ("broken" for "damaged") from a missing topic ("price"
 finds nothing. The model returns no claims if the passages don't answer, which live tests check (60 of 60). It never
 claims that something is absent, because it has only seen what search found. Numbers and reasons:
 [design](docs/lld/feature-6-coverage.md).
+
+### D14. Quality is measured from saved replies, and a person judges meaning (Feature 7)
+Code scores what has an exact answer: ranks, quotes, pages, cost. A person decides whether a quote supports its claim and
+whether an answer is complete. Replies are saved with everything that influenced them, so scoring is free and
+repeatable although the model isn't. Each problem gets a cause (retrieval, generation or verification), which says
+what to improve next. Real datasets stay outside this public repository. First results:
+[design](docs/lld/feature-7-evaluation.md).

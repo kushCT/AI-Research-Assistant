@@ -76,7 +76,7 @@ character can change the fact.
 ## 5. Alternatives
 
 - **Asking a second model whether the quote supports the claim:** could catch what this can't, but costs money
-  and is itself a guess. Reconsider in Feature 7, which can measure it.
+  and is itself a guess. Reconsidered in Feature 7: not now (its design, §8).
 - **Letting the model return positions instead of a quote:** models count characters badly.
 
 ## 6. Known limitations and deferred work (with triggers)

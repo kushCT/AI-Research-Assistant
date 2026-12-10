@@ -86,7 +86,7 @@ One question more or less proves little on a set this small. The implemented ver
 
 - **Our own BM25 (F3-2)**, about 60 lines, because understanding it is the point of this feature.
 - **`k1 = 1.5`, `b = 0.75` (F3-3)**: common defaults. None of the 12 combinations tried on the sample
-  questions did better. Feature 7 can tune them.
+  questions did better. Feature 7 measured them on real PDFs: hardly any effect.
 - **In-memory inverted index (F3-4)**: for each term, the chunks containing it and how often. A search
   visits only the chunks listed under the question's terms. It is rebuilt on each run and never changes
   after that. Measured on 10,010 chunks (the samples repeated): 1.9 s to build, 18 ms for a five-word
@@ -141,7 +141,7 @@ limit throughput; and another engine will rank somewhat differently. The sample 
   model recognises such questions.
 - **Synonyms:** "warranty" never finds "coverage". Feature 8.
 - **Word forms:** "method" doesn't match "methods"; this is the one sample question not answered first.
-  Trigger: Feature 7 shows it costs answers.
+  Trigger: Feature 7 shows it costs answers (it did; see Feature 8 in TODO).
 - **Repeated passages** can fill the results: the same "Implementation note" is on five pages of `03`.
   Trigger: real PDFs do this.
 - **Saving the index to disk.** Trigger: building it makes commands noticeably slow on the real PDFs.

@@ -9,7 +9,7 @@
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | **Done, approved 2026-12-10** ([design](docs/lld/feature-4-answers.md)) |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | **Done, approved 2026-12-10** ([design](docs/lld/feature-5-verification.md)) |
 | 6 | Coverage (no gate) | Recognising questions the documents don't answer | Yes | **Done, approved 2026-12-10** ([design](docs/lld/feature-6-coverage.md)) |
-| 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
+| 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | **Done, approved 2026-12-11** ([design](docs/lld/feature-7-evaluation.md)) |
 | 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
 | 9 | Answer cache | Deterministic replay | No | Pending |
 
@@ -31,8 +31,8 @@ Found 2026-12-09: pypdf `extraction_mode="layout"` recovers columns as spaces, b
   the value and inserts it. The model never writes the number.
 - **Fix 5, ambiguity:** if several tables match (e.g. Forecast vs Actual) or no row fits,
   show the candidates; don't pick one silently.
-- Open: do the real PDFs contain tables, simple or wide? Measure with table questions in
-  Feature 7 before building Fixes 1, 4, 5.
+- Feature 7: the first real PDFs do contain tables. One source was in a table row cut by a chunk boundary; no wrong
+  answer came from a lost column. Still deferred; trigger for Fixes 1, 4, 5: a wrong answer because of a table.
 
 ## Headings (deferred in the Feature 2 design; trigger: the real PDFs have headings)
 Problem: PDFs have no heading concept, only larger/bolder text. `extract_text()` drops
@@ -85,20 +85,34 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - **Feature 1 final approval:** given 2026-12-09.
 - ~~Before Feature 4:~~ `OPENAI_API_KEY` is set in the shell profile (never in code or chat).
 
+## Next, from the Feature 7 results (each needs its own approval; design doc §5, §6)
+- **Feature 8, search:** compare embeddings combined with BM25 against simple word-form matching, using the free search
+  scores before paying for answers. Baseline: Recall@5 0.61, all sources in the top 5 for 4 of 12 questions, 2 of 12
+  answers complete. Two questions have no source in the top 5 and should get one, without losing sources found today.
+- **Quote check:** accept a changed first capital. It can be tried on the saved replies for free. Quotes joined from two places
+  would need several quotes per claim: a prompt change and a paid run.
+- **More questions,** written by someone else, before changing a setting because of these scores.
+
+## Deferred from Feature 7
+- **A second model that judges support or coverage** (also from Features 5 and 6). Trigger: grading by hand becomes the bottleneck,
+  and there are enough grades to check the judge against.
+- **Several causes per incomplete answer.** Trigger: the single cause leads to a wrong decision about what to fix.
+
 ## For Feature 8 (found in Feature 6)
 Keyword search misses the answer to 2 of 12 reworded questions: "How big is the solar installation?" and "How many
 panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fails, as good news, once search finds them.
 
 ## Deferred from Feature 6 (each with its trigger; design doc §6)
 - **A gate for numbers and years that aren't in the documents.** Trigger: a false answer about one.
-- **A second model that judges coverage.** Reconsider in Feature 7, which can measure it.
+- ~~**A second model that judges coverage.**~~ Reconsidered in Feature 7: not now (see above).
 
 ## Deferred from Feature 5 (each with its trigger; design doc §6)
 - **Real quotes that get rejected:** words hyphenated across lines, curly apostrophes, a changed capital, part of
-  an identifier. Trigger: statements are removed for such a reason on real PDFs.
+  an identifier. Trigger: statements are removed for such a reason on real PDFs. **Happened in Feature 7 for a changed
+  capital** (one claim); not for the others.
 - **Comparing the numbers in a claim with its evidence.** Trigger: a claim has a wrong number next to a real quote.
 - **Showing the removed statements** for debugging. Trigger: one needs debugging.
-- **A second model that judges whether a quote supports the claim.** Reconsider in Feature 7, which can measure it.
+- ~~**A second model that judges whether a quote supports the claim.**~~ Reconsidered in Feature 7: not now (see above).
 
 ## Deferred from Feature 4 (each with its trigger; design doc §3–§6)
 - **Neighbouring chunks for the LLM** (F4-6). A fact longer than the overlap is split, and quote
@@ -109,6 +123,7 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
 
 ## Deferred from Feature 3 (each with its trigger; design doc §7)
 - **Word forms** ("method" vs "methods"). Trigger: Feature 7 shows they cost answers.
+  **It did:** they contributed to missed sources. Compare with embeddings in Feature 8.
 - **Repeated passages filling the results** (the "Implementation note" on five pages of `03`).
   Trigger: real PDFs do this.
 - **Saving the index to disk.** Trigger: building it (1.9 s for 10,000 chunks) makes commands
@@ -116,7 +131,7 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
 - **Tokenizing gaps:** line-end hyphens, `v1.2`, `.5`, `dont`, names that are stopwords ("IT",
   "Model A"), other languages. Trigger: real PDFs or questions contain them.
 - **`Protocol` for search engines.** Trigger: a second engine.
-- Tune `k1` (1.5), `b` (0.75) and `top_k` (5) in Feature 7.
+- ~~Tune `k1` (1.5), `b` (0.75) in Feature 7.~~ Measured: hardly any effect, so unchanged. `top_k` (5) is unchanged too.
 
 ## Deferred from Feature 2 (each with its trigger; design doc §8)
 - **Word-level overlap inside lines longer than `max_words`.** Trigger: a real PDF extracts
@@ -125,8 +140,8 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
   spaces (a Chinese line counts as one word).
 - ~~**Giving the LLM the neighbouring chunks** of a retrieved one.~~ Decided in Feature 4: not now (see above).
 - **`chunks.jsonl`.** Trigger: something needs chunk text without the pages.
-- Tune `max_words` (250) and `overlap_lines` (1) in Feature 7; "one chunk per page" is the
-  baseline to compare against.
+- ~~Tune `max_words` (250) and `overlap_lines` (1) in Feature 7.~~ Measured: 150 words looks promising, but 12 questions
+  are too few to switch. "One chunk per page" was not compared.
 
 ## Deferred from Phase 3 (each with its trigger)
 - **"1 page" not "1 pages"** (bug 5). Cosmetic; changes the golden report. Trigger: the

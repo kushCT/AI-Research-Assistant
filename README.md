@@ -21,7 +21,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 | 4 | Answer generation (OpenAI) | Done ([design](docs/lld/feature-4-answers.md)) |
 | 5 | Answer verification | Done ([design](docs/lld/feature-5-verification.md)) |
 | 6 | Coverage: questions the PDFs don't answer | Done; no gate, by measurement ([design](docs/lld/feature-6-coverage.md)) |
-| 7 | Evaluation harness | Planned |
+| 7 | Evaluation harness | Done ([design](docs/lld/feature-7-evaluation.md)) |
 | 8 | Semantic + hybrid search | Planned |
 | 9 | Answer cache | Planned |
 
@@ -99,10 +99,23 @@ statement is right, so read the two together.
 
 `--show-prompt` prints exactly what would be sent, without sending it; it is free and needs no key.
 
+Feature 7 measures search and answers on your own questions. A dataset is a folder with the questions, the expected
+answers and the quotes that support them ([format](API.md#dataset-format)):
+
+```bash
+.venv/bin/python -m research_assistant.evaluation.retrieval <dataset> data/            # search scores, free
+.venv/bin/python -m research_assistant.evaluation.answers <dataset> data/              # cost estimate, free
+.venv/bin/python -m research_assistant.evaluation.answers <dataset> data/ --send       # asks OpenAI, saves the replies
+.venv/bin/python -m research_assistant.evaluation.report <dataset> data/ <run> --grade # you grade, then the scores
+```
+
+On the first real documents (12 answerable questions, one run), 11 of the 12 claims shown were supported by their quote, but only 2
+answers were complete, mostly because search missed some of the sources. Feature 8 works on that.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): designs of Features 1 to 6, and Feature 1's technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 to 7, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas
