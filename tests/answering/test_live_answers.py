@@ -11,7 +11,7 @@ before assuming the code is broken.
 from pathlib import Path
 
 import pytest
-from sample_questions import ANSWERS, REWORDED, UNANSWERABLE
+from sample_questions import ANSWERS, MISSED_BY_SEARCH, REWORDED, UNANSWERABLE
 
 from research_assistant.answering.openai_client import OpenAIClient, cost_in_dollars
 from research_assistant.answering.question_answering import answer_question
@@ -50,6 +50,7 @@ def test_cites_the_right_passage_with_real_quotes(ask, question, expected):
     assert any(expected in claim.chunk.text for claim in answer.claims)
 
 
-@pytest.mark.parametrize("question", UNANSWERABLE)
+@pytest.mark.parametrize("question", [*UNANSWERABLE, *MISSED_BY_SEARCH])
 def test_makes_no_claim_when_the_passages_do_not_answer(ask, question):
+    # Not even "the document does not say": it may say so in a passage that search missed.
     assert ask(question).claims == ()
