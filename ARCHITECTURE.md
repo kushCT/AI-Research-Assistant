@@ -22,7 +22,7 @@ question ───────────────────────�
                                                 │
                                    [5 verify: every quote on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1 to 7**. Feature 7 (evaluation) is not a
+Numbers are feature numbers (see TODO.md). Built so far: **1 to 8**. Feature 7 (evaluation) is not a
 step in the pipeline: it runs the pipeline on questions with known answers and scores it.
 
 ## Modules
@@ -52,6 +52,9 @@ command that connects loading, chunking, search and the model.
 
 Feature 5 ([design](docs/lld/feature-5-verification.md)): `verification.py` looks up each quote in the cited
 chunk and sorts the claims into verified and rejected. No model, no I/O.
+
+Feature 8 ([design](docs/lld/feature-8-search.md)) changed one setting: the model is sent the top 8 chunks instead of 5.
+Embeddings were measured and deferred, so search is still BM25 only.
 
 Feature 7 ([design](docs/lld/feature-7-evaluation.md)): `dataset.py` loads questions with known sources and refuses them if
 they don't fit the PDFs; `retrieval.py` scores search; `answers.py` asks the model every question and saves the

@@ -22,7 +22,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 | 5 | Answer verification | Done ([design](docs/lld/feature-5-verification.md)) |
 | 6 | Coverage: questions the PDFs don't answer | Done; no gate, by measurement ([design](docs/lld/feature-6-coverage.md)) |
 | 7 | Evaluation harness | Done ([design](docs/lld/feature-7-evaluation.md)) |
-| 8 | Semantic + hybrid search | Planned |
+| 8 | Better search: 8 passages; embeddings tested and deferred | Done ([design](docs/lld/feature-8-search.md)) |
 | 9 | Answer cache | Planned |
 
 The full roadmap and known limitations are in [TODO.md](TODO.md).
@@ -110,12 +110,13 @@ answers and the quotes that support them ([format](API.md#dataset-format)):
 ```
 
 On the first real documents (12 answerable questions, one run), 11 of the 12 claims shown were supported by their quote, but only 2
-answers were complete, mostly because search missed some of the sources. Feature 8 works on that.
+answers were complete, mostly because search missed some of the sources. Feature 8 now sends 8 passages instead of 5, which got
+every source to the model for 6 questions instead of 4.
 
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): designs of Features 1 to 7, and Feature 1's technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 to 8, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas

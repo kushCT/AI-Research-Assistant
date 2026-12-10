@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Features 1 to 7).
+Contracts between modules and for the command line, as implemented (Features 1 to 8).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.common.models`)
@@ -112,7 +112,7 @@ and text. Exit codes: 0 shown, 1 corpus can't be loaded or file/page not found, 
 - `SearchHit(chunk, score)` (frozen). Scores only rank the hits of one question.
 - `BM25Index(chunks, k1=1.5, b=0.75)`: in-memory index, fixed once built. Raises `ValueError` for
   `k1 < 0` or `b` outside 0–1.
-  - `.search(question, top_k=5) -> list[SearchHit]`: best first, ties in corpus order. Only chunks
+  - `.search(question, top_k=8) -> list[SearchHit]`: best first, ties in corpus order. Only chunks
     sharing a term with the question; `[]` if none do. Raises `ValueError` for `top_k < 1`.
     **This method is the contract for any search engine:** raw question in, `SearchHit`s out, and
     a failure raises instead of returning `[]`.
@@ -121,7 +121,7 @@ and text. Exit codes: 0 shown, 1 corpus can't be loaded or file/page not found, 
 
 ### Search CLI
 ```bash
-python -m research_assistant.retrieval.search <data> "<question>" [--top-k 5]
+python -m research_assistant.retrieval.search <data> "<question>" [--top-k 8]
 ```
 Prints the search terms, then each hit's source, score, points per term and the lines containing a
 term. Exit codes: 0 search ran (also when nothing matched), 1 corpus can't be loaded, 2 usage error.
@@ -158,7 +158,7 @@ The only module that imports openai.
 
 ### Ask CLI
 ```bash
-python -m research_assistant.answering.ask <data> "<question>" [--top-k 5] [--show-prompt]
+python -m research_assistant.answering.ask <data> "<question>" [--top-k 8] [--show-prompt]
 ```
 Prints the verified claims with the page's lines and sources, how many statements were removed because their
 quote could not be confirmed, then the tokens used and the estimated cost. With `--show-prompt` it
@@ -196,9 +196,10 @@ and `sources` is empty. `flags` and the optional `missing_information` are notes
 
 ### Retrieval evaluation CLI
 ```bash
-python -m research_assistant.evaluation.retrieval <dataset> <data> [--max-words N …] [--overlap-lines N …] [--k1 X …] [--b X …] [--words 1100]
+python -m research_assistant.evaluation.retrieval <dataset> <data> [--max-words N …] [--overlap-lines N …] [--k1 X …] [--b X …] [--words 1750]
 ```
-Prints each source's rank and the scores; with other values, compares every combination with today's settings. Free.
+Prints each source's rank and the scores, including all@8: questions with every source in the top 8, which is what the
+model is sent; with other values, compares every combination with today's settings. Free.
 Exit codes: 0 measured, 1 corpus or dataset can't be used, 2 usage error.
 
 ## `research_assistant.evaluation.answers`

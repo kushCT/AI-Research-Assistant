@@ -59,7 +59,7 @@ It returns a passage number, which code turns into a file and page:
 - **Failures raise `LlmError` (F4-4).** An outage, a refusal, a reply that was cut off or one in the wrong
   format must never look like "not in your documents".
 - **No call when search finds nothing (F4-5).** There is nothing to answer from.
-- **The top 5 chunks, without their neighbours (F4-6).** The sample questions didn't need neighbours, and
+- **The top 5 chunks, without their neighbours (F4-6).** *(8 since Feature 8, F8-1.)* The sample questions didn't need neighbours, and
   every passage costs tokens. Sending several does matter: for "What problem was found during the
   inspection", the passage with the answer ranked second.
 - **Wording may vary between runs (F4-7).** Search and the prompt are repeatable; the model's reply is not.

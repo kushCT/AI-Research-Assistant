@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-11
-> **Current milestone:** Feature 8 — Semantic + hybrid search, design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. **Feature 7 (evaluation) approved 2026-12-11** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Several quotes per claim — design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. **Feature 7 (evaluation) approved 2026-12-11** and merged into `main`. **Feature 8 (better search) approved 2026-12-11** and merged into `main`: 8 passages instead of 5; embeddings measured and deferred. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -97,7 +97,7 @@ AI-Research-assistant/
 │   ├── retrieval/
 │   │   ├── chunking.py            # chunk_page, chunk_corpus (exact page slices), inspect CLI
 │   │   ├── tokenization.py        # tokenize: text -> search terms (chunks and questions)
-│   │   └── search.py              # SearchHit, BM25Index (search, explain), search CLI
+│   │   └── search.py              # SearchHit, BM25Index (search, explain; top 8 by default), search CLI
 │   ├── answering/
 │   │   ├── llm.py                 # LlmClient Protocol, Completion, LlmError
 │   │   ├── openai_client.py       # OpenAIClient, build_request: the only module importing openai
@@ -111,7 +111,7 @@ AI-Research-assistant/
 │       └── report.py              # a person's grades, scores, cause of each problem (free)
 │
 ├── tests/                     # 359 tests + 43 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
-├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 7
+├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 8
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -166,7 +166,7 @@ PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
 question -> [3 retrieve] -> [4 LLM: claims + quotes, or no claims (6)] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1 to 7** (7 measures the pipeline; it is not a step in it).
+Numbers are feature numbers from `TODO.md`. Built so far: **1 to 8** (7 measures the pipeline; it is not a step in it).
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
@@ -303,6 +303,16 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Answer baseline (one run, graded by the user):** 2 of 12 correct and complete; 3 of 3 unanswerable ones without a claim;
   11 of 12 shown claims supported, 1 false. Causes: retrieval in 8 questions, verification in 2, generation in 1.
 - **No setting changed:** 12 questions are too few.
+
+## 5h. Implemented Feature — Feature 8: better search
+
+**Status:** Approved 2026-12-11. Design: `docs/lld/feature-8-search.md` (F8-1…F8-3).
+
+- **Measured first:** word forms, two local and two OpenAI embedding models, and rank fusion (about $0.005 paid).
+  No option clearly beat BM25; the best result (9 of 12 with every source in the top 8) didn't survive small changes.
+- **Built (F8-1):** 8 passages instead of 5. Every source sent: 4 → 6 of 12. Graded run: still 2 of 12 complete,
+  but problems caused by search fell from 8 to 5 and those caused by the model rose from 1 to 5.
+- **Deferred (F8-2):** embeddings and word forms, until a fixed comparison on 5 to 10 new questions.
 
 ## 6. Test PDF Dataset
 
@@ -473,7 +483,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Done, approved 2026-12-10 |
 | 6 | Coverage (no gate) | Recognising questions the documents don't answer | Yes | Done, approved 2026-12-10 |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Done, approved 2026-12-11 |
-| 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
+| 8 | Better search | Embeddings, word forms, rank fusion (measured); 8 passages | Yes (embeddings) | Done, approved 2026-12-11 |
 | 9 | Answer cache | Deterministic replay | No | Pending |
 
 ## 10. Learning Progress
@@ -529,7 +539,7 @@ Update this section after meaningful learning sessions.
 | Two kinds of mistakes in a filter | Introduced | Gate: caught 13 of 13, but refused 19 of 31 good questions |
 | Testing a prompt change | Introduced | Before and after, one change, repeated tries; user approved extra tries for stronger evidence |
 | Choosing a model, tokens and cost | Discussed | User asked for a local vs OpenAI comparison and for cost estimates before paid runs |
-| Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
+| Embeddings and hybrid search | Introduced | Feature 8: measured locally and with OpenAI, then deferred. The user approved each paid step; questions not yet answered (§11) |
 | RAG evaluation | Discussed | User specified the metrics, asked for a diagnosis of the search misses, and graded the first run. Questions not yet answered (§11) |
 
 Update statuses based on what the user can explain independently, not merely what the assistant has explained.
@@ -615,7 +625,17 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 7d: docs | Done, approved |
 | Feature 7 final approval | Given 2026-12-11 |
 
-Feature 8 starts with a design for approval; no code before that.
+### Feature 8 — steps
+
+| Step | Status |
+|---|---|
+| Design (embeddings + BM25, compared with word forms) | Approved 2026-12-11 |
+| 8a: embedding models compared (paid, about $0.005) | Done; embeddings not built (agreed with the user) |
+| Step 1: 8 passages; answer run graded by the user | Done, approved |
+| Docs | Done, approved |
+| Feature 8 final approval | Given 2026-12-11 |
+
+The next change (several quotes per claim) starts with a design for approval; no code before that.
 
 ### Open questions
 
@@ -657,11 +677,13 @@ Feature 8 starts with a design for approval; no code before that.
 - Why is "the passages that search found do not answer this" always safe to say, while "the document does not say" isn't?
 - A question needs two sources, and search finds only one, at rank 1. What are its MRR and Recall@5, and which warns you?
 - Sources at ranks 1, 1, 39 and 6: what are Recall@5 and MRR, and which would make you think all is well?
+- `SOL-TEST-014`: which search would you trust for an exact code, and why still combine them? (Answered by the assistant; re-check)
+- How could we tell whether 8 passages helped a question whose sources were already sent? (Answered by the assistant: repeated runs; re-check)
 - (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
 
-When the user approves starting it, the Feature 8 design, presented for approval before writing code: embeddings combined with BM25, compared with simple word-form matching on the free search scores.
+When the user approves starting it, design several quotes per claim, for approval before writing code. Embeddings wait for 5 to 10 new questions.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1038,6 +1060,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The Feature 8 design, once the user approves starting it.
 
 **User approval / feature status:** Feature 7 approved 2026-12-11; merged into `main`.
+
+### 2026-12-11 (Feature 8)
+
+**Feature / topic:** Feature 8: better search (design, 8a, step 1, docs)
+
+**What was completed:**
+- Word forms, local and OpenAI embeddings, and rank fusion measured on the free search scores; the prediction that
+  embeddings would fix search was not confirmed. The user agreed to build only the change that held up.
+- Step 1: 8 passages instead of 5. One paid answer run (about $0.005), graded by the user, and the live tests (about $0.005).
+
+**Concepts learned:**
+- Embeddings, stemming, rank fusion, fixing a threshold before looking, chance results, a moving bottleneck (introduced; see §10).
+
+**Questions still unresolved:**
+- See §11 (two new exercises). New questions are needed for the embeddings comparison.
+
+**Technical decisions made:**
+- F8-1…F8-3. Deferred with triggers: embeddings, word forms, reranking.
+
+**Files changed:**
+- `research_assistant/retrieval/search.py`, `research_assistant/evaluation/retrieval.py`; five tests
+- `docs/lld/feature-8-search.md` (new), the Feature 3 and 4 designs, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 359 passed. Live: 43 passed with 8 passages.
+
+**Next session's first task:** The design of several quotes per claim.
+
+**User approval / feature status:** Feature 8 approved 2026-12-11; merged into `main`.
 
 ### Session template
 

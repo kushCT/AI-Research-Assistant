@@ -10,7 +10,7 @@
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | **Done, approved 2026-12-10** ([design](docs/lld/feature-5-verification.md)) |
 | 6 | Coverage (no gate) | Recognising questions the documents don't answer | Yes | **Done, approved 2026-12-10** ([design](docs/lld/feature-6-coverage.md)) |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | **Done, approved 2026-12-11** ([design](docs/lld/feature-7-evaluation.md)) |
-| 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
+| 8 | Better search | Embeddings, word forms, rank fusion (measured); 8 passages | Yes (embeddings) | **Done, approved 2026-12-11** ([design](docs/lld/feature-8-search.md)) |
 | 9 | Answer cache | Deterministic replay | No | Pending |
 
 ## Tables (deferred in the Feature 2 design; trigger: the real PDFs have tables)
@@ -86,9 +86,11 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - ~~Before Feature 4:~~ `OPENAI_API_KEY` is set in the shell profile (never in code or chat).
 
 ## Next, from the Feature 7 results (each needs its own approval; design doc §5, §6)
-- **Feature 8, search:** compare embeddings combined with BM25 against simple word-form matching, using the free search
-  scores before paying for answers. Baseline: Recall@5 0.61, all sources in the top 5 for 4 of 12 questions, 2 of 12
-  answers complete. Two questions have no source in the top 5 and should get one, without losing sources found today.
+- ~~**Feature 8, search:**~~ Done: 8 passages; embeddings and word forms measured and deferred (see below).
+- **Several quotes per claim (next, proposed):** a true claim was removed because its quote joined two places on a page,
+  in both runs. Needs a prompt and format change and a paid run.
+- **Ask for every condition and exception:** in the 8-passage run, the model left out facts it had been sent in 4 answers.
+  A prompt change: measure before and after, as in Feature 6.
 - **Quote check:** accept a changed first capital. It can be tried on the saved replies for free. Quotes joined from two places
   would need several quotes per claim: a prompt change and a paid run.
 - **More questions,** written by someone else, before changing a setting because of these scores.
@@ -97,6 +99,12 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - **A second model that judges support or coverage** (also from Features 5 and 6). Trigger: grading by hand becomes the bottleneck,
   and there are enough grades to check the judge against.
 - **Several causes per incomplete answer.** Trigger: the single cause leads to a wrong decision about what to fix.
+
+## Deferred from Feature 8 (design doc §6)
+- **Embeddings combined with BM25.** Trigger: 5 to 10 new questions. Then the fixed comparison: 150-word chunks, about
+  2,200 words of passages, BM25 alone against BM25 with OpenAI's small model.
+- **Word forms (stemming).** Alone they made the top 8 worse (6 to 4 of 12). Reconsider with embeddings.
+- **Reranking with a second model.** Trigger: sources are found but ranked too low to be sent.
 
 ## For Feature 8 (found in Feature 6)
 Keyword search misses the answer to 2 of 12 reworded questions: "How big is the solar installation?" and "How many
@@ -123,7 +131,7 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
 
 ## Deferred from Feature 3 (each with its trigger; design doc §7)
 - **Word forms** ("method" vs "methods"). Trigger: Feature 7 shows they cost answers.
-  **It did:** they contributed to missed sources. Compare with embeddings in Feature 8.
+  **It did:** they contributed to missed sources. Measured in Feature 8: deferred (see above).
 - **Repeated passages filling the results** (the "Implementation note" on five pages of `03`).
   Trigger: real PDFs do this.
 - **Saving the index to disk.** Trigger: building it (1.9 s for 10,000 chunks) makes commands
@@ -131,7 +139,7 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
 - **Tokenizing gaps:** line-end hyphens, `v1.2`, `.5`, `dont`, names that are stopwords ("IT",
   "Model A"), other languages. Trigger: real PDFs or questions contain them.
 - **`Protocol` for search engines.** Trigger: a second engine.
-- ~~Tune `k1` (1.5), `b` (0.75) in Feature 7.~~ Measured: hardly any effect, so unchanged. `top_k` (5) is unchanged too.
+- ~~Tune `k1` (1.5), `b` (0.75) in Feature 7.~~ Measured: hardly any effect, so unchanged. `top_k` changed from 5 to 8 in Feature 8.
 
 ## Deferred from Feature 2 (each with its trigger; design doc §8)
 - **Word-level overlap inside lines longer than `max_words`.** Trigger: a real PDF extracts

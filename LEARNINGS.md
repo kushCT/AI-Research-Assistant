@@ -401,6 +401,28 @@ report or a changed check can be tried on the same replies.
 With 12 questions, one question moves a score by 0.08. And settings chosen because they suit these 12 questions may
 suit no others (*overfitting*). Confirm a change on questions that weren't used to choose it.
 
+## Feature 8: better search
+
+### Test a prediction before building it
+"Embeddings will fix search" sounded right and matched the diagnosis. Measured, no option improved the top 5. Testing cost
+half a cent and an afternoon; building it first would have cost a feature.
+
+### A threshold must not come from the result it judges
+The rule "9 of 12" came from the local model's own score, so that model passed by construction. Set the bar before
+looking, from what would be worth the cost, and then check that the result survives small changes.
+
+### A result that disappears with small changes is probably chance
+9 of 12 became 7 with a smaller model, 7 with another fusion constant and 5 with smaller chunks. A real effect shows up
+in most variants, not in one.
+
+### Fixing one step moves the bottleneck
+With more passages, fewer answers failed because of search and more because the model left something out. The total
+didn't change, but the next thing to work on did.
+
+### Patterns you notice afterwards are hypotheses
+Embeddings looked consistently better with more text. Since that was noticed after seeing the results, it is a
+hypothesis to test on new questions, not a result.
+
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
 exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs

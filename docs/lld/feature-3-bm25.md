@@ -91,7 +91,7 @@ One question more or less proves little on a set this small. The implemented ver
   visits only the chunks listed under the question's terms. It is rebuilt on each run and never changes
   after that. Measured on 10,010 chunks (the samples repeated): 1.9 s to build, 18 ms for a five-word
   question.
-- **Results (F3-5)**: at most `top_k = 5`, best first, ties in corpus order. A chunk sharing no term
+- **Results (F3-5)**: at most `top_k = 5` (8 since Feature 8), best first, ties in corpus order. A chunk sharing no term
   with the question is never scored, so it can't be returned; a question with no terms ("How is
   it?") returns `[]` without a special case. Question terms are added in sorted order, because
   adding floats in another order can change the last digit and flip a tie.
