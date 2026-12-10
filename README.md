@@ -4,8 +4,7 @@ Ask questions about a pile of PDFs in plain English and get answers where every 
 carries a verifiable source: **document, page and exact quote**.
 
 The design rule is *code decides, the LLM synthesizes*. Everything that can be
-deterministic (reading PDFs, searching, deciding whether the documents cover a question,
-verifying quotes, caching) is ordinary code. The LLM only writes an answer from passages
+deterministic (reading PDFs, searching, verifying quotes, caching) is ordinary code. The LLM only writes an answer from passages
 the code gave it, and that answer is checked by code before it is shown: a statement whose
 quote isn't on the cited page is removed.
 
@@ -21,7 +20,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 | 3 | Keyword retrieval (BM25) | Done ([design](docs/lld/feature-3-bm25.md)) |
 | 4 | Answer generation (OpenAI) | Done ([design](docs/lld/feature-4-answers.md)) |
 | 5 | Answer verification | Done ([design](docs/lld/feature-5-verification.md)) |
-| 6 | Coverage gate | Planned |
+| 6 | Coverage: questions the PDFs don't answer | Done; no gate, by measurement ([design](docs/lld/feature-6-coverage.md)) |
 | 7 | Evaluation harness | Planned |
 | 8 | Semantic + hybrid search | Planned |
 | 9 | Answer cache | Planned |
@@ -103,7 +102,7 @@ statement is right, so read the two together.
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): designs of Features 1 to 5, and Feature 1's technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 to 6, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas

@@ -138,6 +138,8 @@ that is too long.
   passage with real quotes, and the unanswerable ones must give no claims. Last run 2026-12-10: 24 passed,
   19,241 input + 1,109 output tokens, about $0.0025.
 
+Feature 6 added a sentence to the instructions and more questions to the paid tests.
+
 The paid tests run only when asked for. Run them after changing the prompt, the model or a setting:
 
 ```bash

@@ -137,7 +137,8 @@ limit throughput; and another engine will rank somewhat differently. The sample 
 
 - **A shared word is not an answer.** "What is the battery capacity?" finds "System capacity 12.4 kW",
   although no PDF mentions a battery. An LLM could answer with that value, and the quote would pass
-  verification. Feature 6 must catch it.
+  verification. Feature 6 looked at this: a gate in code did more harm than good, and the
+  model recognises such questions.
 - **Synonyms:** "warranty" never finds "coverage". Feature 8.
 - **Word forms:** "method" doesn't match "methods"; this is the one sample question not answered first.
   Trigger: Feature 7 shows it costs answers.

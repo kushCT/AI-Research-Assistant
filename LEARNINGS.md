@@ -253,7 +253,7 @@ pure harm. After a proper fix, look for patches it made unnecessary.
 ### A score is not a confidence
 BM25 ranks chunks for one question. Its scores depend on how many terms the question has and on the
 whole corpus, so 4.2 for one question and 1.8 for another can't be compared. "Good enough to
-answer?" is a different question, for Feature 6: "battery capacity" finds "System capacity 12.4 kW".
+answer?" is a different question (see Feature 6): "battery capacity" finds "System capacity 12.4 kW".
 
 ### Keep the seam small, skip the abstraction
 To make an engine replaceable, what matters is what crosses the boundary: a raw question in, our own
@@ -339,6 +339,33 @@ usually be right. But the reader couldn't tell when it wasn't.
 ### Say exactly what was checked
 "Verified answer" would claim more than we know. "Quotes found on the cited pages" is what the code did, and it
 tells the reader what is left for them to judge.
+
+## Feature 6: questions the documents don't answer
+
+### Measure before you build, and be ready not to build
+The gate was on the roadmap from the start and sounded obviously right. A small, free measurement showed that it
+would refuse good questions. A feature you decide against, with the numbers written down, is a finished feature.
+
+### Every filter makes two kinds of mistakes
+It can let bad things through, or block good ones. "Catches 13 of 13" sounds perfect until you see "blocks 19 of 31".
+Always ask for both numbers. (In AI evaluation: *false negatives* and *false positives*.)
+
+### Give each decision to whoever can make it
+"Is this quote on the page?" has an exact answer, so code decides. "Does 'broken' mean 'damaged' here?" depends on
+meaning, so the model decides and we test how well. "Code decides" was always about *reliable* decisions.
+
+### Test with other people's words
+Our first questions used the PDFs' own words and made every rule look better than it was. On the reworded ones, the
+strictest gate refused 12 of 12.
+
+### Not finding something doesn't mean it isn't there
+The model said "the document does not specify the size", but had only seen the passages search gave it. The honest
+statement is about what was searched: "the passages that search found do not answer this".
+
+### A prompt change is an experiment
+You can't tell what a new sentence does by reading it. Measure before, change one thing, measure again, then re-run
+everything else. Replies vary, so one try shows little: the old prompt was right 8 times out of 10, and 10 out of 10
+could still have been luck. Thirty tries made that very unlikely.
 
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on

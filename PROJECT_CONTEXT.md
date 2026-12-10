@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-10
-> **Current milestone:** Feature 6 — Coverage gate, design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Feature 7 — Evaluation harness, design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -105,8 +105,8 @@ AI-Research-assistant/
 │       ├── verification.py        # verify_answer: is each quote in the cited passage?
 │       └── ask.py                 # ask CLI (--show-prompt prints the request without sending it)
 │
-├── tests/                     # 283 tests + 24 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
-├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 5
+├── tests/                     # 295 tests + 43 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
+├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 6
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -158,10 +158,10 @@ verify_answer(answer) -> VerifiedAnswer(claims, rejected)   verification.py (no 
 
 ```text
 PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
-question -> [3 retrieve] -> [6 coverage gate] -> [4 LLM: claims + quotes] -> [5 verify quotes] -> answer + sources
+question -> [3 retrieve] -> [4 LLM: claims + quotes, or no claims (6)] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1, 2, 3, 4, 5**.
+Numbers are feature numbers from `TODO.md`. Built so far: **1 to 6**.
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
@@ -274,6 +274,17 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Limit:** a real quote doesn't prove that it supports the claim; the label says so (F5-6).
 - **Measured:** all 43 saved OpenAI quotes are verified; live run 24 of 24 passed.
 
+## 5f. Implemented Feature — Feature 6: coverage (no gate)
+
+**Status:** Approved 2026-12-10. Design: `docs/lld/feature-6-coverage.md` (decisions F6-1…F6-4).
+
+- **The gate was rejected (F6-1):** rules on missing words or scores refused 6 to 19 of 31 answerable questions. Code
+  can't tell a synonym ("broken") from a missing topic ("price").
+- **The model decides (F6-3):** no claim in 60 of 60 tries at 12 unanswerable questions.
+- **Absence is never a claim (F6-4):** one sentence added to the prompt. False "the document does not specify" claims
+  went from 2 in 10 to 0 in 30.
+- **Found for Feature 8:** search misses the answer to 2 of 12 reworded questions.
+
 ## 6. Test PDF Dataset
 
 A synthetic PDF dataset (generated with ReportLab, standard Helvetica fonts, A4) is stored in `pdfs/`.
@@ -380,6 +391,10 @@ The model never writes a file name or page. All calls go through `LlmClient.comp
 
 Verification is code, never a similarity score. It proves that the words are on the page, not that they support the claim (ARCHITECTURE D12).
 
+### Decision 14: No coverage gate
+
+Code refuses only when search finds nothing. Whether the passages answer the question depends on meaning, so the model decides and live tests check it (ARCHITECTURE D13). This replaces the early idea of not calling the model when key terms are missing.
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -414,7 +429,7 @@ Verification is code, never a similarity score. It proves that the words are on 
 17. Mixed-case names sort uppercase first, which also decides which duplicate is kept.
 18. Chunks can lose their heading, and a cut can separate a table's header from its values (headings and tables deferred). A fact longer than the overlap, or across a page break, is split; quote verification can't detect an incomplete answer.
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
-20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW" (Feature 6).
+20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW"; the model has to recognise that, which is tested but not guaranteed (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
 22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes).
 23. The model's wording can vary between runs, and it only sees what search found.
@@ -432,7 +447,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Done, approved 2026-12-10 |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Done, approved 2026-12-10 |
 | 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Done, approved 2026-12-10 |
-| 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
+| 6 | Coverage (no gate) | Recognising questions the documents don't answer | Yes | Done, approved 2026-12-10 |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
 | 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
 | 9 | Answer cache | Deterministic replay | No | Pending |
@@ -487,6 +502,8 @@ Update this section after meaningful learning sessions.
 | Structured output vs truth | Introduced | Question not yet answered (§11) |
 | Verifying model output (guardrails) | Introduced | User chose to hide only the failed claim; questions not yet answered (§11) |
 | Exact vs fuzzy matching | Introduced | `33` vs `32`: similar is not the same |
+| Two kinds of mistakes in a filter | Introduced | Gate: caught 13 of 13, but refused 19 of 31 good questions |
+| Testing a prompt change | Introduced | Before and after, one change, repeated tries; user approved extra tries for stronger evidence |
 | Choosing a model, tokens and cost | Discussed | User asked for a local vs OpenAI comparison and for cost estimates before paid runs |
 | Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
 | RAG evaluation | Not started | Feature 7 |
@@ -553,13 +570,23 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 5c: docs | Done, approved |
 | Feature 5 final approval | Given 2026-12-10 |
 
-Feature 6 starts with a design for approval; no code before that.
+### Feature 6 — steps
+
+| Step | Status |
+|---|---|
+| Design: gate measured and rejected | Approved 2026-12-10 |
+| 6a: model tested on harder questions; questions added to the tests | Done, approved |
+| 6b: prompt sentence against claims of absence | Done, approved |
+| 6c: docs | Done, approved |
+| Feature 6 final approval | Given 2026-12-10 |
+
+Feature 7 starts with a design for approval; no code before that.
 
 ### Open questions
 
 - Should citations always show both numbers ("p. 1, PDF page 4")?
 - Repeated passages (the "Implementation note" on five pages of `03`) can fill the search results. Do the real PDFs do this? (Footers need nothing: idf discounts them, F3-7.)
-- Feature 6: what can code check to notice that "battery capacity" isn't covered, without refusing good questions? (TODO)
+- Feature 7: which real questions, on which real PDFs, should quality be measured with?
 - What does the real PDF pile look like (count, length, scanned, tables, headings, language)? Decides the deferred headings/tables work and `max_words`.
 
 ### Unanswered exercises
@@ -590,10 +617,13 @@ Feature 6 starts with a design for approval; no code before that.
 - The schema only allows passage numbers that exist. Which citation mistake does that prevent, and which can still happen?
 - The model quotes real words but cites the wrong passage. What happens, and why not silently fix the citation?
 - `Total 5` is under Q1 and Q2. Why is the quote `Total 5` rejected for a true claim about Q2, and what could the model have quoted instead?
+- `ask` prints "Quotes found on the cited pages". What do you know for certain, and what must you still check?
+- The model answers "32 modules were replaced" and quotes `Modules inspected 32`. Would Feature 5 remove it, and why?
+- Why is "the passages that search found do not answer this" always safe to say, while "the document does not say" isn't?
 
 ### Immediate next action
 
-Start the Feature 6 (coverage gate) design and present it for approval before writing code. Its starting point is in `TODO.md`.
+Start the Feature 7 (evaluation harness) design and present it for approval before writing code. Ask the user for real PDFs and 10 to 20 real questions (keep them out of Git).
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -914,6 +944,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The Feature 6 design.
 
 **User approval / feature status:** Feature 5 approved 2026-12-10; merged into `main`.
+
+### 2026-12-10 (Feature 6)
+
+**Feature / topic:** Feature 6: coverage (design, 6a–6c)
+
+**What was completed:**
+- Measured gate rules on 31 answerable and 13 unanswerable questions; the gate was rejected.
+- 6a: 72 paid calls: 60 of 60 unanswerable tries gave no claim; one false claim of absence found. 6b: one prompt sentence, measured before and after. 6c: docs.
+
+**Concepts learned:**
+- False positives and negatives, deciding not to build, testing prompt changes, absence vs not found (introduced; see §10).
+
+**Questions still unresolved:**
+- See §11 (three new exercises); what the real PDFs and questions look like, which Feature 7 needs.
+
+**Technical decisions made:**
+- F6-1…F6-4, ARCHITECTURE D13. Deferred with triggers: a gate for numbers, a second model as judge.
+
+**Files changed:**
+- `research_assistant/answering/question_answering.py` (one sentence in the prompt); `pyproject.toml` (cost note)
+- `tests/sample_questions.py`, `tests/retrieval/test_search_questions.py`, `tests/answering/test_live_answers.py`
+- `docs/lld/feature-6-coverage.md` (new), the Feature 3, 4 and 5 designs, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 295 passed. Live: 41 passed. All paid runs of Feature 6 together: about $0.013.
+
+**Next session's first task:** The Feature 7 design.
+
+**User approval / feature status:** Feature 6 approved 2026-12-10; merged into `main`.
 
 ### Session template
 

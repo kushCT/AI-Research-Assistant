@@ -6,9 +6,9 @@ Ask questions about a pile of PDFs; get answers where every fact carries a sourc
 
 ## Guiding principle: code decides, the LLM synthesizes
 Everything that *can* be deterministic is code: reading PDFs, splitting text,
-searching, deciding whether the documents cover a question, verifying citations,
-caching. The LLM is used for one thing: writing an answer from passages code gave it,
-in a structured format code can check. Unverifiable output is rejected, not shown.
+searching, verifying citations, caching. The LLM is used for one thing: writing an answer
+from passages code gave it, or none if they don't answer the question (D13), in a structured
+format code can check. Unverifiable output is rejected, not shown.
 
 ## Pipeline (target)
 ```
@@ -16,13 +16,13 @@ PDFs ─► [1 extract pages] ─► [2 chunk] ─► [3 search index]
                                                 │
 question ─────────────────────────────► [3 retrieve top passages]
                                                 │
-                                   [6 coverage gate: covered? ── no ─► "not in documents"]
+                                   [anything found? ── no ─► "no passage shares a search term"]
                                                 │ yes
-                                   [4 LLM: answer as structured claims + quotes]
+                                   [4 LLM: claims + quotes, or no claims (6)]
                                                 │
                                    [5 verify: every quote on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1, 2, 3, 4, 5**.
+Numbers are feature numbers (see TODO.md). Built so far: **1 to 6**.
 
 ## Modules
 The package has one folder per pipeline step, and `tests/` mirrors it: `common/` (shared types and text
@@ -53,8 +53,8 @@ Feature 5 ([design](docs/lld/feature-5-verification.md)): `verification.py` look
 chunk and sorts the claims into verified and rejected. No model, no I/O.
 
 ## Decisions
-These are project-wide decisions, numbered D1–D12. Feature LLDs number their own decisions
-with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4, F5-1 … for Feature 5); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+These are project-wide decisions, numbered D1–D13. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4, F5-1 … for Feature 5, F6-1 … for Feature 6); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
 
 ### D1. Page is the unit of citation (Feature 1)
 The brief requires "document and page". Page boundaries exist only at extraction
@@ -140,3 +140,10 @@ A claim is shown only if its quote is in the cited chunk exactly once; only spac
 is the page's text, not the model's copy. Removed claims are counted, never silently dropped, and "every quote
 failed" is reported differently from "no answer". This proves that the words are on the page, not that they
 support the claim, and the label says so.
+
+### D13. No coverage gate: the model decides whether the passages answer the question (Feature 6)
+A gate on missing words or low scores refused between 6 and 19 of 31 answerable questions, depending on the rule:
+code can't tell a synonym ("broken" for "damaged") from a missing topic ("price"). Code refuses only when search
+finds nothing. The model returns no claims if the passages don't answer, which live tests check (60 of 60). It never
+claims that something is absent, because it has only seen what search found. Numbers and reasons:
+[design](docs/lld/feature-6-coverage.md).

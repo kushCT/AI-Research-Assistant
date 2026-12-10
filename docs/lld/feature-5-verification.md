@@ -81,8 +81,8 @@ character can change the fact.
 
 ## 6. Known limitations and deferred work (with triggers)
 
-- **A real quote that doesn't support the claim** passes (§1). Feature 6 targets one common cause: questions the
-  documents don't cover.
+- **A real quote that doesn't support the claim** passes (§1). Feature 6 tested one common cause, questions the
+  documents don't cover: the model made no claims.
 - **An incomplete answer** can't be noticed: only what the model said is checked.
 - **A "not" on the line before** the quote isn't shown.
 - **Real quotes can be rejected:** a word hyphenated across lines (`inspec-` / `tion`) that the model joins, a

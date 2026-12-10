@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Features 1 to 5).
+Contracts between modules and for the command line, as implemented (Features 1 to 6).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.common.models`)
