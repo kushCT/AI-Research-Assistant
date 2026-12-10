@@ -9,7 +9,7 @@ right chunk if the chunk size changes.
 from pathlib import Path
 
 import pytest
-from sample_questions import ANSWERS
+from sample_questions import ANSWERS, MISSED_BY_SEARCH, REWORDED
 
 from research_assistant.retrieval.chunking import chunk_corpus
 from research_assistant.storage.corpus import load_corpus
@@ -26,7 +26,7 @@ def index():
     return BM25Index(chunk_corpus(load_corpus(GOLDEN).pages))
 
 
-@pytest.mark.parametrize("question, answer", ANSWERS.items())
+@pytest.mark.parametrize("question, answer", (ANSWERS | REWORDED).items())
 def test_the_answer_is_in_the_top_three(index, question, answer):
     assert any(answer in hit.chunk.text for hit in index.search(question, top_k=3))
 
@@ -38,10 +38,17 @@ def test_the_answer_is_first_except_for_the_known_miss(index):
     assert not_first == NOT_FIRST
 
 
+@pytest.mark.parametrize("question, answer", MISSED_BY_SEARCH.items())
+def test_known_misses_are_still_missed(index, question, answer):
+    # If this fails, that is good news: move the question to REWORDED.
+    assert any(answer in page.text for page in load_corpus(GOLDEN).pages)
+    assert not any(answer in hit.chunk.text for hit in index.search(question))
+
+
 @pytest.mark.parametrize("question", [
     "What is the warranty period?", "What is the capital of France?", "battery voltage",
 ])
 def test_these_unanswerable_questions_find_nothing(index, question):
     # They share no term with the PDFs. An unanswerable question that does share one
-    # still gets hits; recognising that is Feature 6.
+    # still gets hits; recognising that is left to the model (test_live_answers.py).
     assert index.search(question) == []

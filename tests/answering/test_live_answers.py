@@ -1,4 +1,4 @@
-"""The sample questions, answered by the real model. Costs about $0.003, so never run by default:
+"""The sample questions, answered by the real model. Costs about $0.004, so never run by default:
 
     .venv/bin/python -m pytest -m live -s        # -s shows the answers and the cost
 
@@ -11,7 +11,7 @@ before assuming the code is broken.
 from pathlib import Path
 
 import pytest
-from sample_questions import ANSWERS, UNANSWERABLE
+from sample_questions import ANSWERS, REWORDED, UNANSWERABLE
 
 from research_assistant.answering.openai_client import OpenAIClient, cost_in_dollars
 from research_assistant.answering.question_answering import answer_question
@@ -43,7 +43,7 @@ def ask():
           f"about ${cost_in_dollars(*tokens):.4f}")
 
 
-@pytest.mark.parametrize("question, expected", ANSWERS.items())
+@pytest.mark.parametrize("question, expected", (ANSWERS | REWORDED).items())
 def test_cites_the_right_passage_with_real_quotes(ask, question, expected):
     answer = verify_answer(ask(question))
     assert answer.rejected == ()

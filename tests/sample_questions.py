@@ -26,6 +26,26 @@ ANSWERS = {
     "evaluation": "Evaluation should include questions",
 }
 
+# The same, but asked in other words than the PDFs use, as a user would.
+REWORDED = {
+    "When did the inspection take place?": "Inspection date 14 April 2026",
+    "Is it safe to climb up when it is raining?": "Do not begin work during rain",
+    "What do I do with a broken panel?": "If a panel is damaged",
+    "Was any broken glass seen?": "no visible glass damage",
+    "Which approach had the best recall?": "A hybrid method achieved 0.88",
+    "How well did keyword search perform?": "recall-at-five score of 0.71",
+    "Does the paper admit any weaknesses?": "The collection is small, synthetic",
+    "What happens to old answers when a PDF is updated?": "invalidate derived chunks and cached answers",
+    "Why do we need two kinds of page numbers?": "Physical page numbers support navigation",
+    "When is keyword matching a good choice?": "Lexical retrieval is often effective",
+}
+
+# Keyword search misses the answer to these: no word in common with it (Feature 8).
+MISSED_BY_SEARCH = {
+    "How big is the solar installation?": "System capacity 12.4 kW",
+    "How many panels did the inspector check?": "Modules inspected 32",
+}
+
 # Search finds passages for these, because they share a word, but no passage answers them.
 UNANSWERABLE = [
     "What is the battery capacity?",
@@ -33,4 +53,11 @@ UNANSWERABLE = [
     "What is the panel's price?",
     "Which recall did the keyword method achieve in 2019?",
     "How many inspectors visited the site?",
+    "What voltage does the inverter produce?",
+    "Who wrote the inspection report?",
+    "How long did the inspection take?",
+    "What is the recall of the reranking method?",
+    "What was the system capacity in 2019?",
+    "How many modules were replaced?",   # the PDF says how many were inspected
+    "What does the annual inspection cost?",
 ]
