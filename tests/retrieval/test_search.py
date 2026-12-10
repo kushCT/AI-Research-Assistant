@@ -95,11 +95,11 @@ def test_a_term_in_every_chunk_still_scores_above_zero():
 
 # ---- which chunks are returned -----------------------------------------------------------
 
-def test_at_most_top_k_hits_and_five_by_default():
-    index = BM25Index(make_chunks(*["panel"] * 7))
-    assert len(index.search("panel")) == 5
+def test_at_most_top_k_hits_and_eight_by_default():
+    index = BM25Index(make_chunks(*["panel"] * 10))
+    assert len(index.search("panel")) == 8
     assert len(index.search("panel", top_k=2)) == 2
-    assert len(index.search("panel", top_k=100)) == 7
+    assert len(index.search("panel", top_k=100)) == 10
 
 
 def test_equal_scores_keep_corpus_order():

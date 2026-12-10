@@ -25,10 +25,10 @@ from pathlib import Path
 from research_assistant.common.models import Chunk, Page
 from research_assistant.evaluation.dataset import DatasetError, Question, Source, load_dataset
 from research_assistant.retrieval.chunking import DEFAULT_MAX_WORDS, DEFAULT_OVERLAP_LINES, chunk_corpus
-from research_assistant.retrieval.search import DEFAULT_B, DEFAULT_K1, BM25Index
+from research_assistant.retrieval.search import DEFAULT_B, DEFAULT_K1, DEFAULT_TOP_K, BM25Index
 from research_assistant.storage.corpus import CorpusError, load_corpus
 
-DEFAULT_WORDS = 1100   # about what five chunks of today's size hold
+DEFAULT_WORDS = 1750   # about what the model is sent: eight chunks of today's size
 
 
 @dataclass(frozen=True)
@@ -134,12 +134,12 @@ def _describe_questions(rankings: Sequence[Ranking]) -> str:
 def _describe_settings(results: Sequence[tuple[Settings, list[Ranking]]], words: int) -> str:
     """One row per setting; the first one is the baseline the others are compared with."""
     within = f"R {words}w"
-    lines = [f"{'words':>6}{'overlap':>8}{'k1':>6}{'b':>6} |{'R@1':>6}{'R@3':>6}{'R@5':>6}{'R@10':>6}"
-             f"{'all@5':>8}{'MRR':>6}{within:>9}"]
+    lines = [f"{'words':>6}{'overlap':>8}{'k1':>6}{'b':>6} |{'R@1':>6}{'R@3':>6}{'R@5':>6}{'R@8':>6}{'R@10':>6}"
+             f"{f'all@{DEFAULT_TOP_K}':>8}{'MRR':>6}{within:>9}"]
     baseline = results[0][1]
     for settings, rankings in results:
-        recalls = "".join(f"{mean(rankings, lambda r: r.recall_at(k)):6.2f}" for k in (1, 3, 5, 10))
-        complete = f"{sum(r.recall_at(5) == 1 for r in rankings)}/{len(rankings)}"
+        recalls = "".join(f"{mean(rankings, lambda r: r.recall_at(k)):6.2f}" for k in (1, 3, 5, 8, 10))
+        complete = f"{sum(r.recall_at(DEFAULT_TOP_K) == 1 for r in rankings)}/{len(rankings)}"
         lines.append(f"{settings.max_words:6}{settings.overlap_lines:8}{settings.k1:6g}{settings.b:6g} |{recalls}"
                      f"{complete:>8}{mean(rankings, Ranking.reciprocal_rank):6.2f}"
                      f"{mean(rankings, lambda r: r.recall_within(words)):9.2f}")
@@ -149,7 +149,8 @@ def _describe_settings(results: Sequence[tuple[Settings, list[Ranking]]], words:
             better = " ".join(name for name, change in changes if change > 0) or "none"
             worse = " ".join(name for name, change in changes if change < 0) or "none"
             lines.append(f"       within {words} words: better {better}; worse {worse}")
-    lines += ["", "First row: today's settings. all@5: questions with every source in the top 5.",
+    lines += ["", f"First row: today's settings. all@{DEFAULT_TOP_K}: questions with every source in the top {DEFAULT_TOP_K}, "
+                  "which is what the model is sent.",
               f"One question is worth {1 / len(baseline):.2f}, so small differences mean little."]
     return "\n".join(lines)
 

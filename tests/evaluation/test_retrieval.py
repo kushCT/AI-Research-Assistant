@@ -74,7 +74,8 @@ def test_without_options_it_shows_every_rank_for_todays_settings(run, capsys):
     out = capsys.readouterr().out
     assert out.startswith("pumps, version 3: 2 questions with sources, 1 without (not measured here)\n")
     assert "  P-1: 1\n  P-2: 1 2\n" in out
-    assert "   250       1   1.5  0.75 |  0.75  1.00  1.00  1.00     2/2  1.00     1.00\n" in out
+    assert "   250       1   1.5  0.75 |  0.75  1.00  1.00  1.00  1.00     2/2  1.00     1.00\n" in out
+    assert "all@8: questions with every source in the top 8, which is what the model is sent." in out
 
 
 def test_other_settings_are_compared_with_todays(run, capsys):
@@ -82,7 +83,7 @@ def test_other_settings_are_compared_with_todays(run, capsys):
     out = capsys.readouterr().out
     rows = [line.split()[:2] for line in out.splitlines() if " | " in line and "R@1" not in line]
     assert rows == [["250", "1"], ["6", "0"], ["6", "1"], ["250", "0"]]   # today's first, and only once
-    assert "within 1100 words: better none; worse P-2\n" in out
+    assert "within 1750 words: better none; worse P-2\n" in out
 
 
 def test_the_same_run_prints_the_same_text(run, capsys):

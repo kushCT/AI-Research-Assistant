@@ -55,7 +55,7 @@ def test_a_run_is_saved_with_the_replies_and_what_influenced_them(run, capsys):
         ("P-1", 1, None), ("P-2", 0, None), ("P-3", 0, None)]
     claim = replies[0].answer.claims[0]
     assert (claim.quote, claim.chunk) == ("The pump runs for nine hours.", replies[0].passages[0])
-    assert conditions["retrieval"] == {"max_words": 250, "overlap_lines": 1, "k1": 1.5, "b": 0.75, "top_k": 5}
+    assert conditions["retrieval"] == {"max_words": 250, "overlap_lines": 1, "k1": 1.5, "b": 0.75, "top_k": 8}
     assert conditions["request"]["model"] == "gpt-6-luna"
     assert "only the numbered passages" in conditions["request"]["instructions"]
     assert conditions["doc_ids"] == ["doc-pump", "doc-tank"]

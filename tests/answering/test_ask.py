@@ -79,7 +79,7 @@ def test_the_model_gets_at_most_top_k_passages(model_replies):
     prompts = model_replies([])
     ask.main([str(GOLDEN), "document"])
     ask.main([str(GOLDEN), "document", "--top-k", "2"])
-    assert [prompt.count("<passage ") for prompt in prompts] == [5, 2]
+    assert [prompt.count("<passage ") for prompt in prompts] == [8, 2]
 
 
 def test_says_when_the_passages_do_not_answer(model_replies, capsys):

@@ -27,7 +27,7 @@ from research_assistant.storage.corpus import CorpusError, load_corpus
 from research_assistant.common.models import Chunk
 from research_assistant.retrieval.tokenization import tokenize
 
-DEFAULT_TOP_K = 5
+DEFAULT_TOP_K = 8   # 5 left out sources more often on real questions (Feature 8)
 DEFAULT_K1 = 1.5   # common defaults; Feature 7 can tune them
 DEFAULT_B = 0.75
 
