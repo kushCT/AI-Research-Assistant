@@ -1,9 +1,10 @@
-"""Ask a question about the ingested PDFs (Feature 4). Each question costs one OpenAI call,
+"""Ask a question about the ingested PDFs (Features 4 and 5). Each question costs one OpenAI call,
 except with --show-prompt, which prints what would be sent and stops.
 
     python -m research_assistant.answering.ask data/ "How many modules were inspected?"
 
-Connects the steps: load the pages, cut them into chunks, search, let the model answer.
+Connects the steps: load the pages, cut them into chunks, search, let the model answer,
+check its quotes. Only claims whose quote was found are shown.
 """
 
 import argparse
@@ -13,7 +14,8 @@ from pathlib import Path
 
 from research_assistant.answering.llm import LlmError
 from research_assistant.answering.openai_client import DEFAULT_MODEL, OpenAIClient, build_request, cost_in_dollars
-from research_assistant.answering.question_answering import Answer, answer_question, build_prompt
+from research_assistant.answering.question_answering import answer_question, build_prompt
+from research_assistant.answering.verification import VerifiedAnswer, verify_answer
 from research_assistant.retrieval.chunking import chunk_corpus
 from research_assistant.retrieval.search import DEFAULT_TOP_K, BM25Index
 from research_assistant.storage.corpus import CorpusError, load_corpus
@@ -44,7 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     except (CorpusError, LlmError) as e:
         print(e, file=sys.stderr)
         return 1
-    print(_describe(answer))
+    print(_describe(verify_answer(answer)))
+    cost = cost_in_dollars(answer.input_tokens, answer.output_tokens)
+    print(f"\n{DEFAULT_MODEL}: {answer.input_tokens} input + {answer.output_tokens} output tokens, about ${cost:.5f}")
     return 0
 
 
@@ -60,19 +64,20 @@ def _describe_request(request: dict) -> str:
     ])
 
 
-def _describe(answer: Answer) -> str:
-    if answer.claims:
-        lines = ["UNVERIFIED: the quotes have not been checked against the PDFs."]
-    else:   # not "not in your documents": search may have missed the right passage
-        lines = ["The passages that search found do not answer this question."]
+def _describe(answer: VerifiedAnswer) -> str:
+    if not answer.claims and not answer.rejected:
+        # not "not in your documents": search may have missed the right passage
+        return "The passages that search found do not answer this question."
+    if not answer.claims:   # the model did answer, so this must not look like "no answer"
+        return "No answer is shown: the model's quotes could not be confirmed in the cited passages."
+    lines = ["Quotes found on the cited pages. Check that they support the statements."]
     for claim in answer.claims:
-        quote = " ".join(claim.quote.split())   # on one line, for reading
+        evidence = " ".join(claim.evidence.split())   # on one line, for reading
         chunk = claim.chunk
-        lines += ["", f"- {claim.text}", f'    "{quote}"',
+        lines += ["", f"- {claim.text}", f'    "{evidence}"',
                   f"    {chunk.file_name}, page {chunk.page_number} (label {chunk.page_label})"]
-    cost = cost_in_dollars(answer.input_tokens, answer.output_tokens)
-    lines += ["", f"{DEFAULT_MODEL}: {answer.input_tokens} input + {answer.output_tokens} output tokens, "
-                  f"about ${cost:.5f}"]
+    if answer.rejected:   # always said: a removed statement may have been an important exception
+        lines += ["", f"Statements removed because their quote could not be confirmed: {len(answer.rejected)}"]
     return "\n".join(lines)
 
 

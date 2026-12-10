@@ -3,9 +3,9 @@
     .venv/bin/python -m pytest -m live -s        # -s shows the answers and the cost
 
 Run it after changing the prompt, the model or the settings. It checks that each answer cites
-the right passage with a real quote. Whether the wording is right still needs a reader
-(Feature 7). The model can answer differently each time, so look at a failure before
-assuming the code is broken.
+the right passage and that every quote passes verification. Whether the wording is right still
+needs a reader (Feature 7). The model can answer differently each time, so look at a failure
+before assuming the code is broken.
 """
 
 from pathlib import Path
@@ -15,6 +15,7 @@ from sample_questions import ANSWERS, UNANSWERABLE
 
 from research_assistant.answering.openai_client import OpenAIClient, cost_in_dollars
 from research_assistant.answering.question_answering import answer_question
+from research_assistant.answering.verification import verify_answer
 from research_assistant.retrieval.chunking import chunk_corpus
 from research_assistant.retrieval.search import BM25Index
 from research_assistant.storage.corpus import load_corpus
@@ -42,15 +43,11 @@ def ask():
           f"about ${cost_in_dollars(*tokens):.4f}")
 
 
-def one_line(text: str) -> str:
-    return " ".join(text.split())
-
-
 @pytest.mark.parametrize("question, expected", ANSWERS.items())
 def test_cites_the_right_passage_with_real_quotes(ask, question, expected):
-    claims = ask(question).claims
-    assert any(expected in claim.chunk.text for claim in claims)
-    assert [c.quote for c in claims if one_line(c.quote) not in one_line(c.chunk.text)] == []
+    answer = verify_answer(ask(question))
+    assert answer.rejected == ()
+    assert any(expected in claim.chunk.text for claim in answer.claims)
 
 
 @pytest.mark.parametrize("question", UNANSWERABLE)
