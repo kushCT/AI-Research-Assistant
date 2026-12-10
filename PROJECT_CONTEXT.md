@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-10
-> **Current milestone:** Feature 5 — Answer verification, design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`; answers are unverified until Feature 5. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Feature 6 — Coverage gate, design not started
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -102,10 +102,11 @@ AI-Research-assistant/
 │       ├── llm.py                 # LlmClient Protocol, Completion, LlmError
 │       ├── openai_client.py       # OpenAIClient, build_request: the only module importing openai
 │       ├── question_answering.py  # build_prompt, answer_question, Claim, Answer
+│       ├── verification.py        # verify_answer: is each quote in the cited passage?
 │       └── ask.py                 # ask CLI (--show-prompt prints the request without sending it)
 │
-├── tests/                     # 244 tests + 24 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
-├── docs/lld/                  # Feature 1 LLD + technical notes, Feature 2, 3 and 4 designs
+├── tests/                     # 283 tests + 24 paid (-m live), same folders; support.py (fakes), golden/ (snapshot)
+├── docs/lld/                  # Feature 1 LLD + technical notes, designs of Features 2 to 5
 ├── .github/workflows/tests.yml  # CI: pytest on Ubuntu 3.11–3.13 and macOS 3.13
 ├── pdfs/                      # input PDFs (synthetic dataset, see §6)
 ├── data/                      # generated output, git-ignored
@@ -148,6 +149,9 @@ BM25Index(chunks).search(question) -> list[SearchHit(chunk, score)]   search.py 
    v
 answer_question(question, chunks, OpenAIClient()) -> Answer(claims, tokens)   question_answering.py
    build_prompt -> build_request -> OpenAI -> Claim(text, quote, chunk)       python -m research_assistant.answering.ask data/ "question"
+   |
+   v
+verify_answer(answer) -> VerifiedAnswer(claims, rejected)   verification.py (no model; only verified claims are shown)
 ```
 
 ### Target pipeline
@@ -157,7 +161,7 @@ PDFs -> [1 extract pages] -> [2 chunk] -> [3 search index]
 question -> [3 retrieve] -> [6 coverage gate] -> [4 LLM: claims + quotes] -> [5 verify quotes] -> answer + sources
 ```
 
-Numbers are feature numbers from `TODO.md`. Built so far: **1, 2, 3, 4**.
+Numbers are feature numbers from `TODO.md`. Built so far: **1, 2, 3, 4, 5**.
 
 ## 5. Implemented Feature — Feature 1: PDF → pages
 
@@ -255,8 +259,20 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Reply:** claims with a quote and a passage number; code turns the number into file and page (F4-2, F4-3).
 - **Failures raise `LlmError`** (F4-4). No search hits: no call (F4-5).
 - **`gpt-6-luna`** (F4-1), chosen over a local 7B model and `gpt-6.1-terra` on 24 questions.
-- **Quotes are not checked** until Feature 5; `ask` labels answers `UNVERIFIED`.
+- **Quotes are not checked here**; Feature 5 does that.
 - **Live run on `pdfs/`:** 24 of 24 passed, about $0.0025. A regression check, not a quality measure.
+
+## 5e. Implemented Feature — Feature 5: answer verification
+
+**Status:** Approved 2026-12-10. Design:
+`docs/lld/feature-5-verification.md` (decisions F5-1…F5-6); signatures: `API.md`. 39 new tests.
+
+- **Rule (F5-1…F5-3):** the quote must be in the cited passage exactly once. Only spacing may differ; words and
+  numbers can't be cut.
+- **Shown (F5-4):** the page's whole lines, not the model's copy.
+- **Failed claims (F5-5):** removed and counted; the others stay. All failed is reported differently from no answer.
+- **Limit:** a real quote doesn't prove that it supports the claim; the label says so (F5-6).
+- **Measured:** all 43 saved OpenAI quotes are verified; live run 24 of 24 passed.
 
 ## 6. Test PDF Dataset
 
@@ -360,6 +376,10 @@ Only `search(question, top_k) -> list[SearchHit]` is used outside the search mod
 
 The model never writes a file name or page. All calls go through `LlmClient.complete_json`; a failed call raises and never looks like "no answer" (ARCHITECTURE D11).
 
+### Decision 13: Only verified claims are shown, with the page's own words
+
+Verification is code, never a similarity score. It proves that the words are on the page, not that they support the claim (ARCHITECTURE D12).
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -396,7 +416,7 @@ The model never writes a file name or page. All calls go through `LlmClient.comp
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW" (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
-22. Answers are unverified until Feature 5. Even a real quote may support only part of a claim.
+22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes).
 23. The model's wording can vary between runs, and it only sees what search found.
 
 Do not fix all these limitations immediately. Evaluate them when they become relevant to the product requirements.
@@ -411,7 +431,7 @@ Source of truth: `TODO.md`. Features are implemented sequentially, with approval
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | Done, approved 2026-12-09 |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | Done, approved 2026-12-10 |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | Done, approved 2026-12-10 |
-| 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
+| 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Done, approved 2026-12-10 |
 | 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
 | 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
@@ -464,7 +484,9 @@ Update this section after meaningful learning sessions.
 | Keyword vs semantic search | Introduced | Warranty exercise answered correctly (semantic: "warranty" ≈ "coverage"; BM25 scores 0 with no shared words). Embedding = vector of meaning; BM25 strong on exact terms ("Q2 2025"), weak on synonyms. Forecast-vs-Actual question: answered "keyword" (half right: BM25 gets the period but not forecast vs actual; semantic risks the wrong period; neither resolves the ambiguity — code must, TODO Fix 5) |
 | Grounding and hallucination | Discussed | User asked whether the model could make up information |
 | Prompt assembly (RAG) | Discussed | User asked to see the exact prompt and specified `--show-prompt` |
-| Structured output vs truth | Introduced | Why answers say `UNVERIFIED`; question not yet answered (§11) |
+| Structured output vs truth | Introduced | Question not yet answered (§11) |
+| Verifying model output (guardrails) | Introduced | User chose to hide only the failed claim; questions not yet answered (§11) |
+| Exact vs fuzzy matching | Introduced | `33` vs `32`: similar is not the same |
 | Choosing a model, tokens and cost | Discussed | User asked for a local vs OpenAI comparison and for cost estimates before paid runs |
 | Embeddings and hybrid search | Not started | Feature 8; why it comes after chunking, BM25 and evaluation discussed |
 | RAG evaluation | Not started | Feature 7 |
@@ -521,13 +543,23 @@ The old `pdf_extractor.py` function-by-function deep-dive is superseded: that mo
 | 4d: docs | Done, approved |
 | Feature 4 final approval | Given 2026-12-10 |
 
-Feature 5 starts with a design for approval; no code before that.
+### Feature 5 — steps
+
+| Step | Status |
+|---|---|
+| Design, with matching rules compared (user's choice: hide only the failed claim) | Approved 2026-12-10 |
+| 5a: `verify_answer` | Done, approved |
+| 5b: `ask` shows only verified claims | Done, approved |
+| 5c: docs | Done, approved |
+| Feature 5 final approval | Given 2026-12-10 |
+
+Feature 6 starts with a design for approval; no code before that.
 
 ### Open questions
 
 - Should citations always show both numbers ("p. 1, PDF page 4")?
 - Repeated passages (the "Implementation note" on five pages of `03`) can fill the search results. Do the real PDFs do this? (Footers need nothing: idf discounts them, F3-7.)
-- Feature 5: how exact must a quote be, how short may it be, and what happens to an answer with one bad quote? (TODO)
+- Feature 6: what can code check to notice that "battery capacity" isn't covered, without refusing good questions? (TODO)
 - What does the real PDF pile look like (count, length, scanned, tables, headings, language)? Decides the deferred headings/tables work and `max_words`.
 
 ### Unanswered exercises
@@ -556,10 +588,12 @@ Feature 5 starts with a design for approval; no code before that.
 - "What is the battery capacity?" finds "System capacity 12.4 kW": what could code check to notice, and why isn't "reject scores below 2" a good rule?
 - `ask` gives a wrong answer. What does `--show-prompt` tell you about whether search or the model is at fault?
 - The schema only allows passage numbers that exist. Which citation mistake does that prevent, and which can still happen?
+- The model quotes real words but cites the wrong passage. What happens, and why not silently fix the citation?
+- `Total 5` is under Q1 and Q2. Why is the quote `Total 5` rejected for a true claim about Q2, and what could the model have quoted instead?
 
 ### Immediate next action
 
-Start the Feature 5 (answer verification) design and present it for approval before writing code. Its open questions are in `TODO.md`.
+Start the Feature 6 (coverage gate) design and present it for approval before writing code. Its starting point is in `TODO.md`.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -852,6 +886,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The Feature 5 design.
 
 **User approval / feature status:** Feature 4 approved 2026-12-10; merged into `main`.
+
+### 2026-12-10 (Feature 5)
+
+**Feature / topic:** Feature 5: answer verification (design, 5a–5c)
+
+**What was completed:**
+- Compared four matching rules on 43 saved model quotes and on bad quotes made by hand.
+- 5a: `verification.py`; ten planted bugs caught. 5b: `ask` shows only verified claims. 5c: docs.
+
+**Concepts learned:**
+- Guardrails, designing output so it can be checked, exact vs fuzzy matching, honest labels (introduced; see §10).
+
+**Questions still unresolved:**
+- See §11 (two new exercises); what the real PDFs look like.
+
+**Technical decisions made:**
+- F5-1…F5-6, ARCHITECTURE D12. The user chose to hide only the failed claim. Deferred with triggers: hyphenated words and apostrophes, comparing numbers, showing removed statements, a second model as judge.
+
+**Files changed:**
+- `research_assistant/answering/verification.py` (new), `ask.py`; comments in `question_answering.py` and `common/text_normalization.py`
+- `tests/answering/test_verification.py` (new), `test_ask.py`, `test_live_answers.py`
+- `docs/lld/feature-5-verification.md` (new), the Feature 1 and 4 designs, `API.md`, `ARCHITECTURE.md`, `README.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 283 passed. Live: 24 passed, about $0.0025.
+
+**Next session's first task:** The Feature 6 design.
+
+**User approval / feature status:** Feature 5 approved 2026-12-10; merged into `main`.
 
 ### Session template
 

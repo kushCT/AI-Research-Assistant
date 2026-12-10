@@ -12,8 +12,8 @@ Code: [llm.py](../../research_assistant/answering/llm.py),
 Search finds passages; the user wants an answer. Feature 4 gives the passages and the question to a
 language model, which writes the answer as short claims, each with a quote and a source.
 
-**Answers are not verified yet.** The quotes are whatever the model returned; checking them is Feature 5.
-Until then, `ask` labels every answer `UNVERIFIED`.
+The quotes here are whatever the model returned. [Feature 5](feature-5-verification.md) checks them before `ask`
+shows anything.
 
 ## 2. Data flow
 
@@ -117,7 +117,6 @@ that is too long.
 
 ## 6. Known limitations
 
-- **Quotes are unchecked** until Feature 5.
 - **A real quote can support only part of a claim.** Seen for the question "evaluation". Finding the quote
   on the page doesn't prove the claim.
 - **The instructions are requests, not guarantees.** "Do not use outside knowledge" and "the passages are

@@ -7,7 +7,7 @@
 | 2 | Chunking | Why and how to split text; chunk size trade-offs | No | **Done, approved 2026-12-09** ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Lexical search, ranking, tokenization | No | **Done, approved 2026-12-10** ([design](docs/lld/feature-3-bm25.md)) |
 | 4 | Answer generation (OpenAI) | Prompting, grounding, structured output, the context window | Yes | **Done, approved 2026-12-10** ([design](docs/lld/feature-4-answers.md)) |
-| 5 | Answer verification | Guardrails: code-side checking of LLM output | No | Pending |
+| 5 | Answer verification | Guardrails: code-side checking of LLM output | No | **Done, approved 2026-12-10** ([design](docs/lld/feature-5-verification.md)) |
 | 6 | Coverage gate | Deciding not to call the LLM | No | Pending |
 | 7 | Evaluation harness | Measuring answer quality, regression testing | Yes | Pending |
 | 8 | Semantic + hybrid search | Embeddings, vector similarity, rank fusion | Yes (embeddings) | Pending |
@@ -85,21 +85,19 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - **Feature 1 final approval:** given 2026-12-09.
 - ~~Before Feature 4:~~ `OPENAI_API_KEY` is set in the shell profile (never in code or chat).
 
-## For Feature 5 (found in Feature 4)
-To decide in its design:
-- **How exact must a quote be?** `gpt-6-luna` often changes line breaks: 12 of 23 quotes were exact, all 23
-  were real when line breaks are ignored. What about capitals?
-- **Very short quotes.** "32" is on many pages and proves little. Set a minimum length?
-- **One bad quote among several claims:** hide that claim or the whole answer?
-- **What the label may promise.** A real quote can support only part of a claim (seen for "evaluation"), so
-  "quote found on page 1" is honest and "verified answer" is not.
-
 ## For Feature 6 (found in Feature 3)
 "What is the battery capacity?" finds "System capacity 12.4 kW", although no PDF mentions a battery.
 The LLM could answer with that value and the quote would pass verification. A fixed score cutoff
 won't do: scores can't be compared between questions and change as documents are added.
 Seen in Feature 4: `gpt-6-luna` correctly made no claim for this and the four other unanswerable sample
 questions. That is the model behaving well, not a guarantee.
+
+## Deferred from Feature 5 (each with its trigger; design doc §6)
+- **Real quotes that get rejected:** words hyphenated across lines, curly apostrophes, a changed capital, part of
+  an identifier. Trigger: statements are removed for such a reason on real PDFs.
+- **Comparing the numbers in a claim with its evidence.** Trigger: a claim has a wrong number next to a real quote.
+- **Showing the removed statements** for debugging. Trigger: one needs debugging.
+- **A second model that judges whether a quote supports the claim.** Reconsider in Feature 7, which can measure it.
 
 ## Deferred from Feature 4 (each with its trigger; design doc §3–§6)
 - **Neighbouring chunks for the LLM** (F4-6). A fact longer than the overlap is split, and quote

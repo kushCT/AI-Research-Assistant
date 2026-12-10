@@ -123,8 +123,8 @@ reasons differ only in data, so they are values of one field rather than separat
 classes; the report can group by reason and tests can check it without matching text.
 
 **`text_normalization.py`** holds `normalize_text`. It is separate because Feature 3 must
-normalize search queries and Feature 5 must normalize LLM quotes with exactly the same rules,
-without importing PDF code to clean a string.
+normalize search queries with exactly the same rules, without importing PDF code to clean a string.
+(Feature 5 turned out not to need it: the model copies quotes from normalized text, F5-1.)
 
 **`source_files.py`** decides which files exist and who they are. `SourceFile` pairs a path with
 its `doc_id` and can only be created by hashing the file (LLD D-2), so a `doc_id` can never be

@@ -309,6 +309,37 @@ changing the prompt, model or settings.
 `--show-prompt` and the real call use the same `build_prompt` and `build_request`. A debugging view with its own
 copy of the logic would sooner or later show something that isn't what is sent.
 
+## Feature 5: checking the model's output
+
+### Trust comes from a check, not from a better prompt
+"Copy the quote character for character" is a request. Looking the quote up is a fact. Code that checks a
+model's output from outside is called a *guardrail*. It works the same however the model behaves, and whichever
+model it is.
+
+### Ask the model for something that can be checked
+We can't check "32 modules were inspected" with code, but we can check "these words are in passage 1". Requiring a
+quote turns an uncheckable answer into a partly checkable one. Design the output for the check.
+
+### Similar is not the same
+`Modules inspected 33` is 95% identical to the truth and completely wrong. Fuzzy matching suits search, where
+near is useful. It doesn't suit verification, where one digit or one "not" is the whole fact.
+
+### Text search doesn't know about words
+`2.4 kW` is "in" `12.4 kW`, and `can` is "in" `can't`. Whenever a substring match carries meaning, ask what
+happens at its edges.
+
+### A check needs bad inputs as well as good ones
+Three of the four rules accepted all 43 real quotes, and so would a rule that accepts everything. Only the bad
+quotes showed the difference. The same goes for tests: planting bugs showed a case the tests had missed.
+
+### If code would have to guess, it should refuse
+A quote found in two places, or one found in a passage the model didn't cite: code could pick one, and would
+usually be right. But the reader couldn't tell when it wasn't.
+
+### Say exactly what was checked
+"Verified answer" would claim more than we know. "Quotes found on the cited pages" is what the code did, and it
+tells the reader what is left for them to judge.
+
 ## Looking ahead: keyword vs semantic search (Features 3 and 8)
 **Keyword search (BM25)** scores text by shared words, weighting rare words more. Strong on
 exact terms ("Q2 2025", part numbers, names); blind to synonyms ("maintenance" vs

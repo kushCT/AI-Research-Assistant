@@ -20,10 +20,9 @@ question ───────────────────────�
                                                 │ yes
                                    [4 LLM: answer as structured claims + quotes]
                                                 │
-                                   [5 verify: every quote verbatim on its page] ─► answer + sources
+                                   [5 verify: every quote on its page] ─► answer + sources
 ```
-Numbers are feature numbers (see TODO.md). Built so far: **1, 2, 3, 4**. Until 5 is built,
-answers are shown with the label `UNVERIFIED`.
+Numbers are feature numbers (see TODO.md). Built so far: **1, 2, 3, 4, 5**.
 
 ## Modules
 The package has one folder per pipeline step, and `tests/` mirrors it: `common/` (shared types and text
@@ -50,9 +49,12 @@ model; `openai_client.py` (the only module importing openai) sends one request a
 `question_answering.py` builds the prompt and turns the reply into claims with sources; `ask.py` is the
 command that connects loading, chunking, search and the model.
 
+Feature 5 ([design](docs/lld/feature-5-verification.md)): `verification.py` looks up each quote in the cited
+chunk and sorts the claims into verified and rejected. No model, no I/O.
+
 ## Decisions
-These are project-wide decisions, numbered D1–D11. Feature LLDs number their own decisions
-with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
+These are project-wide decisions, numbered D1–D12. Feature LLDs number their own decisions
+with a hyphen (LLD D-1 … for Feature 1, F2-1 … for Feature 2, F3-1 … for Feature 3, F4-1 … for Feature 4, F5-1 … for Feature 5); write "ARCHITECTURE D3" or "LLD D-3" to avoid confusing them.
 
 ### D1. Page is the unit of citation (Feature 1)
 The brief requires "document and page". Page boundaries exist only at extraction
@@ -132,3 +134,9 @@ number into a file and page, so a citation can't name a source that doesn't exis
 through `LlmClient.complete_json`, so the provider can be swapped. A failed call raises `LlmError`; only a
 valid, empty list of claims means "the passages don't answer this". `LlmClient` is a `Protocol`, unlike
 search (D10), because it already has two implementations: OpenAI and the fake model in the tests.
+
+### D12. Only verified claims are shown, with the page's own words (Feature 5)
+A claim is shown only if its quote is in the cited chunk exactly once; only spacing may differ. What is shown
+is the page's text, not the model's copy. Removed claims are counted, never silently dropped, and "every quote
+failed" is reported differently from "no answer". This proves that the words are on the page, not that they
+support the claim, and the label says so.

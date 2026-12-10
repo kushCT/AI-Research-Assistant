@@ -6,8 +6,8 @@ carries a verifiable source: **document, page and exact quote**.
 The design rule is *code decides, the LLM synthesizes*. Everything that can be
 deterministic (reading PDFs, searching, deciding whether the documents cover a question,
 verifying quotes, caching) is ordinary code. The LLM only writes an answer from passages
-the code gave it, and that answer is checked by code before it is shown. (That check is Feature 5,
-not built yet: answers are labelled `UNVERIFIED` until then.)
+the code gave it, and that answer is checked by code before it is shown: a statement whose
+quote isn't on the cited page is removed.
 
 This is also a learning project: it is built one feature at a time, with each design
 decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature designs.
@@ -20,7 +20,7 @@ decision written down in [ARCHITECTURE.md](ARCHITECTURE.md) and the feature desi
 | 2 | Chunking (page slices with exact offsets) | Done ([design](docs/lld/feature-2-chunking.md)) |
 | 3 | Keyword retrieval (BM25) | Done ([design](docs/lld/feature-3-bm25.md)) |
 | 4 | Answer generation (OpenAI) | Done ([design](docs/lld/feature-4-answers.md)) |
-| 5 | Answer verification | Planned |
+| 5 | Answer verification | Done ([design](docs/lld/feature-5-verification.md)) |
 | 6 | Coverage gate | Planned |
 | 7 | Evaluation harness | Planned |
 | 8 | Semantic + hybrid search | Planned |
@@ -88,19 +88,22 @@ and the chunks found are sent to OpenAI; a question costs about $0.0001.
 ```
 
 ```
-UNVERIFIED: the quotes have not been checked against the PDFs.
+Quotes found on the cited pages. Check that they support the statements.
 
 - 32 modules were inspected.
     "Modules inspected 32"
     01_text_manual.pdf, page 1 (label 1)
 ```
 
+Feature 5 looks up every quote and shows the PDF's own lines. A real quote doesn't prove that the
+statement is right, so read the two together.
+
 `--show-prompt` prints exactly what would be sent, without sending it; it is free and needs no key.
 
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the pipeline and project-wide decisions
-- [docs/lld/](docs/lld/): designs of Features 1 to 4, and Feature 1's technical notes
+- [docs/lld/](docs/lld/): designs of Features 1 to 5, and Feature 1's technical notes
 - [API.md](API.md): module and CLI contracts
 - [LEARNINGS.md](LEARNINGS.md): concepts learned while building it
 - [TODO.md](TODO.md): roadmap, limitations and ideas

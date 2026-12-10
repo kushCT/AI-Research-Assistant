@@ -1,6 +1,6 @@
 # API
 
-Contracts between modules and for the command line, as implemented (Features 1 to 4).
+Contracts between modules and for the command line, as implemented (Features 1 to 5).
 Full signatures, design rationale and planned changes: [docs/lld/](docs/lld/).
 
 ## Data types (`research_assistant.common.models`)
@@ -144,16 +144,26 @@ The only module that imports openai.
 - `answer_question(question, chunks, llm) -> Answer`: one model call, or none if `chunks` is empty. Raises
   `LlmError` if the call fails or the reply has the wrong format.
 - `Answer(claims, input_tokens, output_tokens)` (frozen). No claims means the chunks don't answer the question.
-- `Claim(text, quote, chunk)` (frozen). `chunk` gives the file and page. **`quote` is not checked** (Feature 5).
+- `Claim(text, quote, chunk)` (frozen). `chunk` gives the file and page. **`quote` is not checked**: use `verify_answer`.
 - `build_prompt(question, chunks) -> (instructions, prompt, schema)`: the arguments for `complete_json`.
+
+## `research_assistant.answering.verification`
+- `verify_answer(answer) -> VerifiedAnswer`: checks every claim's quote against its chunk. No model call.
+- `VerifiedAnswer(claims, rejected)` (frozen): `VerifiedClaim`s and the `Claim`s that failed, each in the model's
+  order. Both empty means the model made no claims.
+- `VerifiedClaim(text, evidence, chunk)` (frozen): `evidence` is the page's own text, as whole lines.
+- `find_evidence(quote, text) -> str | None`: the whole lines containing the quote, or `None` unless it is there
+  exactly once. Only spacing may differ, and words and numbers can't be cut.
+  `find_evidence("32", "Site A\nModules inspected 32")` → `"Modules inspected 32"`; `"3"` → `None`
 
 ### Ask CLI
 ```bash
 python -m research_assistant.answering.ask <data> "<question>" [--top-k 5] [--show-prompt]
 ```
-Prints the claims with quotes and sources, then the tokens used and the estimated cost. With `--show-prompt` it
+Prints the verified claims with the page's lines and sources, how many statements were removed because their
+quote could not be confirmed, then the tokens used and the estimated cost. With `--show-prompt` it
 prints the instructions, input, response schema and settings instead, without creating a client or needing a
-key. Exit codes: 0 done (also when there is no answer), 1 corpus can't be loaded or the model call failed, 2
+key. Exit codes: 0 done (also when there is no answer or every quote failed), 1 corpus can't be loaded or the model call failed, 2
 usage error.
 
 ## `research_assistant.ingestion.ingest`

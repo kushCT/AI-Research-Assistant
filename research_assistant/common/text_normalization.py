@@ -1,7 +1,7 @@
 """Deterministic text cleanup, shared by every feature that compares text.
 
-Lives in its own module so search (Feature 3) and quote verification (Feature 5) can
-normalize queries and quotes with the exact same function, without importing PDF code.
+Lives in its own module so ingestion and search can normalize pages and questions with the
+exact same function, without importing PDF code.
 """
 
 import re
