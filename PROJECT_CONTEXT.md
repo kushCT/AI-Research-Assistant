@@ -280,6 +280,8 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Measured:** all 43 saved OpenAI quotes are verified; live run 24 of 24 passed.
 - **Follow-up 2026-12-12 (F5-7):** a quote may be made of up to 3 parts of at least 3 words, each there exactly once and in
   page order; all lines between them are shown. Two true claims in the saved evaluation runs are now shown; 28 unchanged.
+- **Follow-up 2026-12-12 (F5-8):** if a quote is nowhere on the page, its first letter may be a capital where the page's
+  word is all lowercase; it must still be there exactly once. One claim came back; 133 of 134 unchanged.
 
 ## 5f. Implemented Feature — Feature 6: coverage (no gate)
 
@@ -420,7 +422,7 @@ The model never writes a file name or page. All calls go through `LlmClient.comp
 
 ### Decision 13: Only verified claims are shown, with the page's own words
 
-Verification is code, never a similarity score. It proves that the words are on the page, not that they support the claim (ARCHITECTURE D12). A quote may be made of up to 3 parts of the page, each found exactly once (F5-7).
+Verification is code, never a similarity score. It proves that the words are on the page, not that they support the claim (ARCHITECTURE D12). A quote may be made of up to 3 parts of the page, each found exactly once (F5-7), and its first letter may be a capital where the page has lowercase (F5-8).
 
 ### Decision 14: No coverage gate
 
@@ -470,7 +472,7 @@ A prompt asking for every needed fact, with conditions, was measured blind again
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW"; the model has to recognise that, which is tested but not guaranteed (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
-22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right. Joined quotes are accepted since F5-7.
+22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right. Joined quotes are accepted since F5-7, a changed first capital since F5-8. Hyphenated words removed 3 claims, only with the rejected prompt (F4-9).
 23. The model's wording can vary between runs, and it only sees what search found.
 24. On the real PDFs, search missed at least one source for 8 of 12 questions, and none of those answers was complete (Feature 7).
 
@@ -686,11 +688,12 @@ The next change (several quotes per claim) starts with a design for approval; no
 - `SOL-TEST-014`: which search would you trust for an exact code, and why still combine them? (Answered by the assistant; re-check)
 - A quote passes in two parts: what has code proved about its claim, and what must the grader still check?
 - How could we tell whether 8 passages helped a question whose sources were already sent? (Answered by the assistant: repeated runs; re-check)
+- Why must the page's word be all lowercase for a capitalised quote to match it? Give a wrong citation the looser rule would allow.
 - (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
 
-The user chooses what is next. Candidates: a gentler prompt wording (only "including any condition or exception that applies"), or a changed first capital in quotes. Embeddings wait for 5 to 10 new questions.
+The user grades the three newly shown claims (one from F5-8, two from F5-7), then chooses what is next. Candidates: a gentler prompt wording (only "including any condition or exception that applies"), or words hyphenated across lines if they remove a claim with the current prompt. Embeddings wait for 5 to 10 new questions.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1150,6 +1153,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** see §11 Immediate next action.
 
 **User approval / feature status:** The user decided to keep the prompt; docs approved 2026-12-12 and merged into `main`.
+
+### 2026-12-12 (changed first capital)
+
+**Feature / topic:** A quote whose first letter the model capitalised (F5-8)
+
+**What was completed:**
+- Design approved: lower only the first letter, only toward an all-lowercase page word, only when the quote as written
+  is nowhere on the page. Implemented with 4 tests (8 cases); 8 planted bugs (one missing test added, two shown to make
+  no difference). Rescore of all saved claims: 133 of 134 unchanged, one removed claim now shown.
+
+**Concepts learned:**
+- Loosening a rule only where the strict one found nothing, so earlier results can't change (see LEARNINGS).
+
+**Questions still unresolved:**
+- See §11 (one new exercise). The newly shown claim needs grading.
+
+**Technical decisions made:**
+- F5-8; ARCHITECTURE D12 extended.
+
+**Files changed:**
+- `research_assistant/answering/verification.py`, `tests/answering/test_verification.py`
+- `docs/lld/feature-5-verification.md`, `API.md`, `ARCHITECTURE.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 382 passed. No paid calls.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** Approved 2026-12-12; merged into `main`.
 
 ### Session template
 

@@ -353,6 +353,15 @@ keeps the reader from seeing less than the page says.
 Checking parts before the whole quote "survived" the tests. It can't change a result: a part of a quote found once can
 only be inside that one place. When a planted bug survives, first ask whether it can change any output at all.
 
+### Loosen a rule only where the strict one found nothing (changed capital)
+Counting "The pump" and "the pump" together would have made some accepted quotes ambiguous. Trying the lowercase spelling
+only when the exact one found nothing makes the new rule unable to change an earlier result: the rescore showed 133 of
+134 claims unchanged, and the one that changed was the one meant to.
+
+### Forgive the model's habit, not every difference
+Models capitalise the first word of a quote because it reads like a sentence. That is one letter, in one position, in one
+direction. "Ignore case" would forgive much more, including `MW` for `mW`.
+
 ## Experiment: asking for complete answers (rejected)
 
 ### Grade without knowing which version wrote the answer

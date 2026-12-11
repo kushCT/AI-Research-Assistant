@@ -132,7 +132,7 @@ reply: it was measured on the saved ones, for free.
 
 **Measured.** On the 30 claims of the two saved runs, the two removed claims are now shown and the other 28 show
 exactly the same lines as before. The remaining two removed quotes are still rejected: one starts mid-sentence with a
-changed capital, the other is a single word that is on its page twice.
+changed capital (accepted since F5-8, §9), the other is a single word that is on its page twice.
 
 **Limits.** Two real lines can still be put together to back a false claim, as one real line can (§1); showing the
 whole span gives the reader the context. The minimum of 3 words is what keeps parts from being fragments: in the
@@ -141,3 +141,43 @@ sample chunks, only 0.1% of three-word sequences are repeated (F5-3).
 **Tests (15 new):** the cases above, "..." and "…", overlapping parts, a part found twice, and a test that a quote found
 whole is never treated as parts. Twelve bugs were planted: ten were caught at first; a test was added for one of the
 misses, and the other made no difference (if a quote is found whole, each part can only be inside that one place).
+
+## 9. Follow-up: a changed first capital (2026-12-12)
+
+**The problem.** In a saved run on real documents, a true claim was removed because the model started its quote
+mid-sentence with a capital: `The operator has to …` where the page says `…, the operator has to …` (invented example). Models do this
+because a quote reads like the start of a sentence.
+
+**The rule (F5-8).** The quote is first looked up exactly as before. Only if it is **nowhere** on the page, and its first
+letter is a capital, code lowers that one letter and looks again. A place found this way counts only if the page's word
+there is **all lowercase**, and the quote must still be there exactly once. Parts of a quote (§8) get the same rule.
+
+| Quote, on an invented page | Result |
+|---|---|
+| `The operator has to log the tank level.` on `Before each shift, the operator has to log the tank level.` | Accepted; the page's line is shown |
+| `MW output` on `mW output` | Rejected: `mW` isn't all lowercase (megawatt is not milliwatt) |
+| `THE pump is serviced` on `the pump is serviced` | Rejected: only the first letter may change |
+| `The pump` on a page with `the pump` twice | Rejected: still found twice |
+| `The pump` on `the pump starts` / `The pump stops` | `The pump stops`: the spelling as written wins |
+| `the pump` on `The pump` | Rejected: only a capital in the quote is forgiven |
+
+**Why "only if it is nowhere".** Counting both spellings together would change quotes that were accepted before: a
+capitalised quote found once could become ambiguous. Trying the lowercase spelling only when the exact one finds
+nothing keeps every earlier result unchanged.
+
+**Why "all lowercase" on the page.** Abbreviations and units differ by case (`MW`/`mW`, `US`/`us`). Lowering only the
+first letter, and only toward a word that has no capital at all, forgives the model's sentence-start habit and nothing
+else.
+
+**Measured, for free.** All 134 saved claims were checked again: 133 show exactly what they showed before, and the
+removed claim from the problem above is now shown.
+
+**Tests (4 new, 8 cases):** the cases above, a quote with leading spaces, and a part of a quote that starts with a
+capital. Eight bugs were planted: five were caught at first, a test was added for one miss (a quote starting with a
+space skipped the lowercase look-up), and two can't change any result (counting both spellings once the exact one
+found nothing; also trying the look-up for a quote that starts with a lowercase letter, which
+lowering leaves unchanged).
+
+**Still rejected.** Words hyphenated across lines (`third-` / `party`), curly apostrophes, and a capital anywhere but
+the first letter. Hyphenated words removed 3 claims in the rejected prompt-experiment runs (F4-9), none with the prompt
+in use: see TODO.

@@ -92,7 +92,7 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - ~~**Ask for every condition and exception:**~~ Measured 2026-12-12 and rejected (F4-9,
   [experiment](docs/lld/prompt-completeness-experiment.md)): one more complete answer, but more unsupported claims, more
   questions left unanswered and a failed live test. A gentler wording can be tried the same way.
-- **Quote check:** accept a changed first capital. It can be tried on the saved replies for free.
+- ~~**Quote check:** accept a changed first capital.~~ Done (F5-8): one claim came back, the other 133 unchanged.
 - **More questions,** written by someone else, before changing a setting because of these scores.
 
 ## Deferred from Feature 7
@@ -116,8 +116,9 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
 
 ## Deferred from Feature 5 (each with its trigger; design doc §6)
 - **Real quotes that get rejected:** words hyphenated across lines, curly apostrophes, a changed capital, part of
-  an identifier. Trigger: statements are removed for such a reason on real PDFs. **Happened in Feature 7 for a changed
-  capital** (one claim); not for the others. Quotes joined from two places were fixed separately (F5-7).
+  an identifier. Trigger: statements are removed for such a reason on real PDFs. A changed first capital happened in
+  Feature 7 and is accepted since F5-8; joined quotes since F5-7. **Hyphenated words removed 3 claims** in the rejected
+  prompt-experiment runs (F4-9), none with the prompt in use: next candidate if it happens with the current prompt.
 - **Comparing the numbers in a claim with its evidence.** Trigger: a claim has a wrong number next to a real quote.
 - **Showing the removed statements** for debugging. Trigger: one needs debugging.
 - ~~**A second model that judges whether a quote supports the claim.**~~ Reconsidered in Feature 7: not now (see above).
