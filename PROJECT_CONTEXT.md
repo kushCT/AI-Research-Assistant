@@ -552,6 +552,9 @@ Update this section after meaningful learning sessions.
 | Choosing a model, tokens and cost | Discussed | User asked for a local vs OpenAI comparison and for cost estimates before paid runs |
 | Embeddings and hybrid search | Introduced | Feature 8: measured locally and with OpenAI, then deferred. The user approved each paid step; questions not yet answered (§11) |
 | RAG evaluation | Discussed | User specified the metrics, asked for a diagnosis of the search misses, and graded the first run. Questions not yet answered (§11) |
+| Matching tolerance and meaning (case) | Understood | Answered 2026-12-12: `MW` would match `mW`, citing milliwatts for a megawatt claim. Added: forgive one observed habit, in one direction |
+| How prompt instructions interact | Understood | Answered 2026-12-12: the model can't be sure no condition applies, so it returns nothing. Added: the prompt offers the empty list as a safe exit; a hypothesis, not measured |
+| Held-out data, question-writing bias | Discussed | Answered 2026-12-12: copied page words make BM25 match easily. Added by the assistant: that biases the embeddings test toward rejection (one-directional, not noise); re-check |
 
 Update statuses based on what the user can explain independently, not merely what the assistant has explained.
 
@@ -691,9 +694,6 @@ The next change (several quotes per claim) starts with a design for approval; no
 - `SOL-TEST-014`: which search would you trust for an exact code, and why still combine them? (Answered by the assistant; re-check)
 - A quote passes in two parts: what has code proved about its claim, and what must the grader still check?
 - How could we tell whether 8 passages helped a question whose sources were already sent? (Answered by the assistant: repeated runs; re-check)
-- Why would questions written with the PDF open make keyword search look better than it is?
-- Both prompts that ask for conditions returned nothing for the vague question "evaluation". Why might asking for conditions make a model less willing to answer?
-- Why must the page's word be all lowercase for a capitalised quote to match it? Give a wrong citation the looser rule would allow.
 - (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
@@ -1270,6 +1270,31 @@ Append a short entry after each substantial working session.
 **Next session's first task:** see §11 Immediate next action.
 
 **User approval / feature status:** Step 1 and this entry approved 2026-12-12; merged into `main`. Steps 2–4 wait for the questions.
+
+### 2026-12-12 (understanding questions)
+
+**Feature / topic:** Three open exercises
+
+**What was completed:**
+- The user answered all three; the core of each was right. See §10 for what the assistant added.
+
+**Concepts learned:**
+- Case carries meaning; instructions interact through the prompt's escape; question wording can bias an evaluation.
+
+**Questions still unresolved:**
+- Re-check the held-out bias question: what it means for the embeddings decision.
+
+**Technical decisions made:**
+- None.
+
+**Files changed:**
+- `PROJECT_CONTEXT.md`
+
+**Tests run and results:** no code changed.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** Approved 2026-12-12; merged into `main`.
 
 ### Session template
 
