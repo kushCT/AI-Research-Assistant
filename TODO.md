@@ -94,7 +94,9 @@ pages, and the heading path becomes a separate field that search indexes but nob
   questions left unanswered and a failed live test. ~~A gentler wording~~ (only conditions and exceptions) was also
   measured and rejected (F4-10): more questions left without a claim (7 against 3 over three rounds), and a failed live test.
 - ~~**Quote check:** accept a changed first capital.~~ Done (F5-8): one claim came back, the other 133 unchanged.
-- **More questions,** written by someone else, before changing a setting because of these scores.
+- **More questions,** written by someone else, before changing a setting because of these scores. Started 2026-12-12:
+  a guide ([evaluation-questions.md](docs/evaluation-questions.md)), a template in a separate private folder for 10
+  held-out questions, and the embeddings rule fixed in advance (Feature 8 §6). Waiting for a writer.
 
 ## Deferred from Feature 7
 - **A second model that judges support or coverage** (also from Features 5 and 6). Trigger: grading by hand becomes the bottleneck,
@@ -102,7 +104,7 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - **Several causes per incomplete answer.** Trigger: the single cause leads to a wrong decision about what to fix.
 
 ## Deferred from Feature 8 (design doc §6)
-- **Embeddings combined with BM25.** Trigger: 5 to 10 new questions. Then the fixed comparison: 150-word chunks, about
+- **Embeddings combined with BM25.** Trigger: 5 to 10 new questions; the decision rule is already fixed (design doc §6). Then the fixed comparison: 150-word chunks, about
   2,200 words of passages, BM25 alone against BM25 with OpenAI's small model.
 - **Word forms (stemming).** Alone they made the top 8 worse (6 to 4 of 12). Reconsider with embeddings.
 - **Reranking with a second model.** Trigger: sources are found but ranked too low to be sent.

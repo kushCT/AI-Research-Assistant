@@ -86,6 +86,11 @@ Building them would add: vectors saved next to the data and recomputed only for 
 `search(question, top_k)` method (ARCHITECTURE D10), and an error, not a silent fallback to BM25, if the embedding call
 fails. Search would then always return something, so the "no passage shares a search term" refusal (F6-2) would end.
 
+**The rule, fixed 2026-12-12 before any new question was written.** On 10 held-out questions (written by the guide
+[evaluation-questions.md](../evaluation-questions.md), kept in a separate private folder), embeddings are built only if
+"every source within the passages sent" improves by **at least 2 questions**, and **no question loses** a source that
+BM25 alone sent. The 15 old questions are reported alongside but don't decide: every setting so far was chosen on them.
+
 ## 7. Known limitations
 
 - **12 questions and one run per setting.** The decision rests mostly on the free search scores.
