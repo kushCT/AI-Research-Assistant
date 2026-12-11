@@ -103,6 +103,11 @@ Changing `k1`, `b` or the overlap moved Recall@5 by at most 0.04.
 | Yes | 4 | 2 | The quote check removed the only claim, twice |
 | No | 8 | 0 | 6 incomplete (one of them with the false claim), 2 without an answer; all graded as retrieval |
 
+**Update 2026-12-12, same saved replies.** The quote check now accepts quotes in parts (F5-7) and a changed first
+capital (F5-8), so the two removed claims are shown. The user graded both supported, and both answers complete:
+**4 of 12** correct and complete; claims 13 supported, 0 unsupported, 1 false; quotes confirmed 14 of 15. No answer is
+incomplete because of the quote check any more. The figures above are kept as they were measured.
+
 ## 6. What we learned
 
 - **Answers are mostly true but often incomplete, and search is the main reason.** Looking at five of the misses, the

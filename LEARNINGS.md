@@ -412,6 +412,11 @@ could still have been luck. Thirty tries made that very unlikely.
 Every sample question passed. On real documents, 2 of 12 answers were correct and complete. Tests show that the code does what we
 meant; an evaluation shows whether that is good enough.
 
+### Saved replies let a fix be credited without new calls (update 2026-12-12)
+After two quote-check fixes, the same saved replies were checked again and only the newly shown claims were graded: 2
+of 12 complete became 4 (5 passages) and 3 (8 passages), at no cost. The run with fewer passages now scores higher, but
+on questions whose sources both runs sent: that is the model varying between days, not a reason to send fewer.
+
 ### Every score hides something
 For sources at ranks 1 and 8, MRR is a perfect 1.0 and Recall@5 is 0.5. MRR asks how soon the first useful passage
 comes, recall asks how much of the evidence arrived. Before trusting a score, ask what could go wrong without changing it.

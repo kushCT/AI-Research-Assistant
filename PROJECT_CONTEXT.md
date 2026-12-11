@@ -306,6 +306,7 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Search baseline:** Recall@5 0.61, MRR 0.84, every source in the top 5 for 4 of 12 questions.
 - **Answer baseline (one run, graded by the user):** 2 of 12 correct and complete; 3 of 3 unanswerable ones without a claim;
   11 of 12 shown claims supported, 1 false. Causes: retrieval in 8 questions, verification in 2, generation in 1.
+- **Update 2026-12-12 (same replies, after F5-7 and F5-8):** 4 of 12 complete; verification causes 0.
 - **No setting changed:** 12 questions are too few.
 
 ## 5h. Implemented Feature — Feature 8: better search
@@ -316,6 +317,8 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
   No option clearly beat BM25; the best result (9 of 12 with every source in the top 8) didn't survive small changes.
 - **Built (F8-1):** 8 passages instead of 5. Every source sent: 4 → 6 of 12. Graded run: still 2 of 12 complete,
   but problems caused by search fell from 8 to 5 and those caused by the model rose from 1 to 5.
+- **Update 2026-12-12 (same replies, after F5-7 and F5-8):** 4 of 12 complete with 5 passages, 3 of 12 with 8. Not a
+  reason to send fewer: the difference is on questions whose sources both runs sent (the model varied between days).
 - **Deferred (F8-2):** embeddings and word forms, until a fixed comparison on 5 to 10 new questions.
 
 ## 6. Test PDF Dataset
@@ -693,7 +696,7 @@ The next change (several quotes per claim) starts with a design for approval; no
 
 ### Immediate next action
 
-The user grades the three newly shown claims (one from F5-8, two from F5-7), then chooses what is next. Candidates: a gentler prompt wording (only "including any condition or exception that applies"), or words hyphenated across lines if they remove a claim with the current prompt. Embeddings wait for 5 to 10 new questions.
+The user chooses what is next (the three newly shown claims were graded 2026-12-12: all supported, all complete). Candidates: a gentler prompt wording (only "including any condition or exception that applies"), or words hyphenated across lines if they remove a claim with the current prompt. Embeddings wait for 5 to 10 new questions.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1181,6 +1184,33 @@ Append a short entry after each substantial working session.
 **Next session's first task:** see §11 Immediate next action.
 
 **User approval / feature status:** Approved 2026-12-12; merged into `main`.
+
+### 2026-12-12 (regrading after the quote fixes)
+
+**Feature / topic:** Grading the claims shown since F5-7 and F5-8
+
+**What was completed:**
+- The user graded the three newly shown claims from one document: all supported, all three answers complete. Runs now
+  4 of 12 (5 passages) and 3 of 12 (8 passages); no answer is incomplete because of the quote check.
+- Dated notes added; the original figures are kept.
+
+**Concepts learned:**
+- Crediting a fix on saved replies for free; telling a day-to-day model difference from a setting's effect.
+
+**Questions still unresolved:**
+- None new.
+
+**Technical decisions made:**
+- None: 8 passages stay (F8-1).
+
+**Files changed:**
+- `docs/lld/feature-7-evaluation.md`, `docs/lld/feature-8-search.md`, `LEARNINGS.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** no code changed. No paid calls.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** Docs approved 2026-12-12; merged into `main`.
 
 ### Session template
 

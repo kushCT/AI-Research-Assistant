@@ -64,6 +64,13 @@ cause of the failures:
 | Generation | 1 | 5 |
 | Verification | 2 | 1 |
 
+**Update 2026-12-12, same saved replies.** After the quote check learned to accept quotes in parts (F5-7) and a changed
+first capital (F5-8), the three claims it had removed are shown, and the user graded all three supported and their
+answers complete. Now: **4 of 12** complete with 5 passages, **3 of 12** with 8; verification causes 0 in both, retrieval
+8 and 5, generation 1 and 5. The 5-passage run is not better: the two questions it now gets right had all their sources
+sent in both runs, and the model answered them less completely on the second day. With 12 questions and one run each, a
+difference of one answer is within that variation. The reason for 8 passages, sources sent more often, still holds.
+
 The model now more often had every source and still left a condition out, or wrote one unsupported claim. And twice in
 two runs, a true claim was removed because its quote joined two places on the page. Those are the next problems, and
 they are not search problems.
