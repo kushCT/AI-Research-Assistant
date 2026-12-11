@@ -87,12 +87,11 @@ pages, and the heading path becomes a separate field that search indexes but nob
 
 ## Next, from the Feature 7 results (each needs its own approval; design doc §5, §6)
 - ~~**Feature 8, search:**~~ Done: 8 passages; embeddings and word forms measured and deferred (see below).
-- **Several quotes per claim (next, proposed):** a true claim was removed because its quote joined two places on a page,
-  in both runs. Needs a prompt and format change and a paid run.
+- ~~**Several quotes per claim:**~~ Done as a Feature 5 follow-up, without a prompt change: code accepts a quote made of up
+  to three parts of the page (F5-7).
 - **Ask for every condition and exception:** in the 8-passage run, the model left out facts it had been sent in 4 answers.
   A prompt change: measure before and after, as in Feature 6.
-- **Quote check:** accept a changed first capital. It can be tried on the saved replies for free. Quotes joined from two places
-  would need several quotes per claim: a prompt change and a paid run.
+- **Quote check:** accept a changed first capital. It can be tried on the saved replies for free.
 - **More questions,** written by someone else, before changing a setting because of these scores.
 
 ## Deferred from Feature 7
@@ -117,7 +116,7 @@ panels did the inspector check?". They are in `MISSED_BY_SEARCH`, and a test fai
 ## Deferred from Feature 5 (each with its trigger; design doc §6)
 - **Real quotes that get rejected:** words hyphenated across lines, curly apostrophes, a changed capital, part of
   an identifier. Trigger: statements are removed for such a reason on real PDFs. **Happened in Feature 7 for a changed
-  capital** (one claim); not for the others.
+  capital** (one claim); not for the others. Quotes joined from two places were fixed separately (F5-7).
 - **Comparing the numbers in a claim with its evidence.** Trigger: a claim has a wrong number next to a real quote.
 - **Showing the removed statements** for debugging. Trigger: one needs debugging.
 - ~~**A second model that judges whether a quote supports the claim.**~~ Reconsidered in Feature 7: not now (see above).

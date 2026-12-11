@@ -153,7 +153,10 @@ The only module that imports openai.
   order. Both empty means the model made no claims.
 - `VerifiedClaim(text, evidence, chunk)` (frozen): `evidence` is the page's own text, as whole lines.
 - `find_evidence(quote, text) -> str | None`: the whole lines containing the quote, or `None` unless it is there
-  exactly once. Only spacing may differ, and words and numbers can't be cut.
+  exactly once. Only spacing may differ, and words and numbers can't be cut. A quote that isn't there as a whole may
+  be made of up to `MAX_PARTS` (3) parts, cut at sentence ends, line breaks and "…", each of at least `MIN_PART_WORDS`
+  (3) words, each there exactly once and in the text's order. Then every line from the first part to the last is
+  returned, including what the quote skipped.
   `find_evidence("32", "Site A\nModules inspected 32")` → `"Modules inspected 32"`; `"3"` → `None`
 
 ### Ask CLI

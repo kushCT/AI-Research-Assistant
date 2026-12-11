@@ -340,6 +340,19 @@ usually be right. But the reader couldn't tell when it wasn't.
 "Verified answer" would claim more than we know. "Quotes found on the cited pages" is what the code did, and it
 tells the reader what is left for them to judge.
 
+### Prefer the fix you can measure on what you already have (follow-up)
+Asking the model for several quotes would have needed a prompt change, a new reply format and paid runs. Splitting a
+rejected quote in code needed none of these, and could be checked on every saved reply at once: two claims came back,
+28 didn't change.
+
+### When a rule lets something be skipped, show what was skipped
+A quote in two parts skips text, and the skipped sentence was a condition. Showing every line between the parts
+keeps the reader from seeing less than the page says.
+
+### A planted bug that changes nothing isn't a missing test
+Checking parts before the whole quote "survived" the tests. It can't change a result: a part of a quote found once can
+only be inside that one place. When a planted bug survives, first ask whether it can change any output at all.
+
 ## Feature 6: questions the documents don't answer
 
 ### Measure before you build, and be ready not to build

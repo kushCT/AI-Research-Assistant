@@ -1,7 +1,7 @@
 # Design: Feature 5, answer verification
 
 **Status (2026-12-10).** Implemented in steps 5a (`verify_answer`) and 5b (`ask` shows only verified claims),
-each approved; Feature 5 approved 2026-12-10.
+each approved; Feature 5 approved 2026-12-10. Follow-up (quotes in parts, §8, F5-7) approved 2026-12-12.
 Code: [verification.py](../../research_assistant/answering/verification.py), used by
 [ask.py](../../research_assistant/answering/ask.py). Decisions here are numbered F5-1, F5-2, …
 
@@ -101,3 +101,43 @@ character can change the fact.
 - `test_ask.py` (3 new): a short quote, one false quote among good ones, only false quotes.
 - `test_live_answers.py` now uses `verify_answer`. Run 2026-12-10: 24 passed, all 21 quotes verified, 19,241 input
   + 1,120 output tokens, about $0.0025.
+
+## 8. Follow-up: quotes in parts (2026-12-12)
+
+**The problem.** In the two evaluation runs on real documents (Feature 7), a true claim was removed twice because its
+quote joined two places on the page: two sentences with one sentence between them, and two groups of lines with two
+lines between them. Each part was on the page; the whole quote wasn't.
+
+**The rule (F5-7).** If a quote isn't found as a whole (checked first, exactly as before), code cuts it at sentence ends,
+line breaks and `...` / `…`. Neighbouring pieces are joined again as long as they are found together, so a quote has as
+few parts as possible. It is accepted if:
+
+- every part passes the rules of §4: there exactly once, whole words and numbers, only spacing may differ;
+- the parts are in the page's order and don't overlap;
+- there are at most 3 parts (`MAX_PARTS`), and each has at least 3 words (`MIN_PART_WORDS`).
+
+Every line from the first part to the last is shown, including what the quote skipped. On the real page, the skipped
+sentence was a condition ("If either one is not met, …"): hiding it would show the reader less than the page says.
+
+| Quote, on an invented page | Result |
+|---|---|
+| Two sentences, one sentence skipped between them | Accepted; all three sentences are shown |
+| `Model A:` + `3 kW`, from two table rows (a false value) | Rejected: a part is under 3 words |
+| Two sentences in the reverse of the page's order | Rejected |
+| Four parts | Rejected |
+
+**Why code splits the quote, and the model isn't asked for several quotes.** Changing the prompt and the reply format
+would also change the saved runs and the evaluation code, and need paid runs to test. Splitting in code needs no new
+reply: it was measured on the saved ones, for free.
+
+**Measured.** On the 30 claims of the two saved runs, the two removed claims are now shown and the other 28 show
+exactly the same lines as before. The remaining two removed quotes are still rejected: one starts mid-sentence with a
+changed capital, the other is a single word that is on its page twice.
+
+**Limits.** Two real lines can still be put together to back a false claim, as one real line can (§1); showing the
+whole span gives the reader the context. The minimum of 3 words is what keeps parts from being fragments: in the
+sample chunks, only 0.1% of three-word sequences are repeated (F5-3).
+
+**Tests (15 new):** the cases above, "..." and "…", overlapping parts, a part found twice, and a test that a quote found
+whole is never treated as parts. Twelve bugs were planted: ten were caught at first; a test was added for one of the
+misses, and the other made no difference (if a quote is found whole, each part can only be inside that one place).

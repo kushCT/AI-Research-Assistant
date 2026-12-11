@@ -5,8 +5,8 @@
 > **Source-of-truth rule:** `TODO.md` is authoritative for the roadmap and outstanding work. If this file conflicts with `TODO.md`, `TODO.md` wins and this file must be updated.
 >
 > **Last updated:** 2026-12-11
-> **Current milestone:** Several quotes per claim — design not started
-> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. **Feature 7 (evaluation) approved 2026-12-11** and merged into `main`. **Feature 8 (better search) approved 2026-12-11** and merged into `main`: 8 passages instead of 5; embeddings measured and deferred. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
+> **Current milestone:** Next improvement not chosen yet (see §11 Immediate next action)
+> **Project status:** Feature 1 Phases 1 (class-based restructure), 2 (safe publishing) and 3 (robustness) implemented, 2 and 3 in reduced scope; **Feature 1 approved 2026-12-09**. **Feature 2 (chunking) approved 2026-12-09** and merged into `main`. **Feature 3 (BM25) approved 2026-12-10** and merged into `main`. **Feature 4 (answers) approved 2026-12-10** and merged into `main`. **Feature 5 (answer verification) approved 2026-12-10** and merged into `main`. **Feature 6 (coverage) approved 2026-12-10** and merged into `main`: the planned gate was measured and rejected. **Feature 7 (evaluation) approved 2026-12-11** and merged into `main`. **Feature 8 (better search) approved 2026-12-11** and merged into `main`: 8 passages instead of 5; embeddings measured and deferred. **Feature 5 follow-up (quotes in parts) approved 2026-12-12** and merged into `main`. Public repo: https://github.com/kushCT/AI-Research-Assistant (first push 2026-12-09, CI on GitHub Actions).
 
 ---
 
@@ -278,6 +278,8 @@ Verified: **50 passed** (2026-12-09), also with `-X dev -W error`; CI runs on ev
 - **Failed claims (F5-5):** removed and counted; the others stay. All failed is reported differently from no answer.
 - **Limit:** a real quote doesn't prove that it supports the claim; the label says so (F5-6).
 - **Measured:** all 43 saved OpenAI quotes are verified; live run 24 of 24 passed.
+- **Follow-up 2026-12-12 (F5-7):** a quote may be made of up to 3 parts of at least 3 words, each there exactly once and in
+  page order; all lines between them are shown. Two true claims in the saved evaluation runs are now shown; 28 unchanged.
 
 ## 5f. Implemented Feature — Feature 6: coverage (no gate)
 
@@ -418,7 +420,7 @@ The model never writes a file name or page. All calls go through `LlmClient.comp
 
 ### Decision 13: Only verified claims are shown, with the page's own words
 
-Verification is code, never a similarity score. It proves that the words are on the page, not that they support the claim (ARCHITECTURE D12).
+Verification is code, never a similarity score. It proves that the words are on the page, not that they support the claim (ARCHITECTURE D12). A quote may be made of up to 3 parts of the page, each found exactly once (F5-7).
 
 ### Decision 14: No coverage gate
 
@@ -464,7 +466,7 @@ Code scores what has an exact answer. Each problem gets a cause, which says what
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW"; the model has to recognise that, which is tested but not guaranteed (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
-22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right.
+22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right. Joined quotes are accepted since F5-7.
 23. The model's wording can vary between runs, and it only sees what search found.
 24. On the real PDFs, search missed at least one source for 8 of 12 questions, and none of those answers was complete (Feature 7).
 
@@ -678,12 +680,13 @@ The next change (several quotes per claim) starts with a design for approval; no
 - A question needs two sources, and search finds only one, at rank 1. What are its MRR and Recall@5, and which warns you?
 - Sources at ranks 1, 1, 39 and 6: what are Recall@5 and MRR, and which would make you think all is well?
 - `SOL-TEST-014`: which search would you trust for an exact code, and why still combine them? (Answered by the assistant; re-check)
+- A quote passes in two parts: what has code proved about its claim, and what must the grader still check?
 - How could we tell whether 8 passages helped a question whose sources were already sent? (Answered by the assistant: repeated runs; re-check)
 - (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
 
-When the user approves starting it, design several quotes per claim, for approval before writing code. Embeddings wait for 5 to 10 new questions.
+The user chooses what is next. Candidates: a prompt asking for every condition and exception (measured before and after), or a changed first capital in quotes. Embeddings wait for 5 to 10 new questions.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1088,6 +1091,33 @@ Append a short entry after each substantial working session.
 **Next session's first task:** The design of several quotes per claim.
 
 **User approval / feature status:** Feature 8 approved 2026-12-11; merged into `main`.
+
+### 2026-12-12 (Feature 5 follow-up)
+
+**Feature / topic:** Quotes in parts (F5-7)
+
+**What was completed:**
+- Design B approved: code splits a rejected quote, no prompt change. Measured on the saved runs, then implemented
+  with 15 tests; 12 planted bugs (one missing test added, one change shown to make no difference).
+
+**Concepts learned:**
+- Measuring a fix on saved outputs, showing skipped text, equivalent planted bugs (introduced; see LEARNINGS).
+
+**Questions still unresolved:**
+- See §11 (one new exercise). The user is grading the two claims that are now shown.
+
+**Technical decisions made:**
+- F5-7; ARCHITECTURE D12 extended.
+
+**Files changed:**
+- `research_assistant/answering/verification.py`, `tests/answering/test_verification.py`
+- `docs/lld/feature-5-verification.md`, `API.md`, `ARCHITECTURE.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 374 passed. No paid calls.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** Approved 2026-12-12; merged into `main`.
 
 ### Session template
 

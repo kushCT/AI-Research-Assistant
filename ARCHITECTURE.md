@@ -144,7 +144,9 @@ valid, empty list of claims means "the passages don't answer this". `LlmClient` 
 search (D10), because it already has two implementations: OpenAI and the fake model in the tests.
 
 ### D12. Only verified claims are shown, with the page's own words (Feature 5)
-A claim is shown only if its quote is in the cited chunk exactly once; only spacing may differ. What is shown
+A claim is shown only if its quote is in the cited chunk exactly once; only spacing may differ. Since 2026-12-12 a
+quote may also be made of up to 3 parts of at least 3 words, each there exactly once and in the page's order; then all
+the lines between them are shown too ([F5-7](docs/lld/feature-5-verification.md)). What is shown
 is the page's text, not the model's copy. Removed claims are counted, never silently dropped, and "every quote
 failed" is reported differently from "no answer". This proves that the words are on the page, not that they
 support the claim, and the label says so.
