@@ -1,6 +1,7 @@
 # Experiment: asking the model for complete answers (rejected)
 
-**Status (2026-12-12).** Measured and rejected by a rule fixed beforehand; the prompt is unchanged. Docs approved 2026-12-12.
+**Status (2026-12-12).** Two prompt changes were measured and rejected by rules fixed beforehand (F4-9, and a gentler
+wording in §7, F4-10); the prompt is unchanged.
 Prompt: `INSTRUCTIONS` in [question_answering.py](../../research_assistant/answering/question_answering.py). Decision F4-9.
 
 ## 1. The problem
@@ -70,4 +71,53 @@ lead the model to return nothing when it can't cover every part.
 
 A gentler change: only add "including any condition or exception that applies", without one fact per claim and without
 "leave out". Measured the same way, with a cost estimate first. About $0.035 for this experiment (90 answers and the live
-tests).
+tests). Tried on 2026-12-12: see §7.
+
+## 7. Second experiment: a gentler wording (F4-10, rejected)
+
+**The change tested (prompt C).** Only the conditions, attached to the line that describes a claim:
+
+```diff
+- - text: one short sentence that answers the question
++ - text: one short sentence that answers the question, including any condition or exception that applies
+```
+
+**How it was measured.** The same saved passages, three rounds of C (45 answers). The control was the three saved rounds
+of the current prompt from §3, which used the same passages, model and settings: half the cost, at the risk that the
+model behaves differently on another day. The rule, fixed before any result, kept the four conditions of §3 and added
+one aimed at the first experiment's failure: no more answerable questions left without a shown claim, over three rounds.
+For completeness, C would have had to beat both graded rounds of the current prompt, because one answer of difference
+was seen between days. Cost: $0.015 for the answers and about $0.004 for the live tests.
+
+**Results.**
+
+| Condition | Current prompt | Prompt C | Met? |
+|---|---|---|---|
+| Claims on unanswerable questions, 3 rounds | 0, 0, 0 | 0, 0, 0 | Yes |
+| Answerable questions without a claim shown, 3 rounds | 1, 1, 1 (3) | 3, 1, 3 (7) | **No** |
+| Live tests | 43 of 43 | 42 of 43 | **No** |
+| Complete answers; unsupported or false claims | | not graded | (see below) |
+
+| | Current prompt | Prompt C |
+|---|---|---|
+| Claims shown, per round | 17, 16, 18 | 13, 18, 12 |
+| Claims removed by the quote check | 0, 0, 0 | 1, 0, 1 |
+| Replies that weren't valid JSON | 0 | 0 |
+
+**Grading was skipped.** Two conditions had already failed, so no grade could change the decision. The blind sheet was
+prepared but not graded.
+
+**What the replies show.**
+
+- **The model still gave up more often.** Of the questions C left empty, all but one got no claim from the model at all;
+  the other lost its only claim to the quote check. So the guess in §4 was wrong, or incomplete: not only "every fact",
+  but asking for conditions at all made the model return nothing more often.
+- **The same live test failed as in the first experiment.** The vague one-word question "evaluation" got no claim from
+  either prompt that mentions conditions, and one from the current prompt. Twice with the same question looks like a
+  pattern, not chance.
+- **Both removed quotes ran across a word hyphenated at a line end** (`third-` / `party`). This is the deferred problem
+  in the Feature 5 design (§6), again only with a prompt that isn't in use.
+
+**Decision (F4-10).** The prompt stays as it was. Two wordings that ask for conditions both made the model answer less
+often. More completeness is more likely to come from better search and more questions to measure it with than from
+another prompt change on 12 questions.

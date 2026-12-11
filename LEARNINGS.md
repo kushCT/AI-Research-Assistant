@@ -379,6 +379,15 @@ part, the model often returned nothing. Instructions interact; read the replies,
 3 complete answers against 2 felt like progress. The rule, written before any result, also asked for no more unsupported
 claims and passing live tests; the new prompt failed both, so it wasn't kept.
 
+### Test your explanation of a failure, not only the fix (second experiment)
+The first experiment's failure was blamed on "a claim for every fact". A gentler wording without it still left more
+questions unanswered and failed the same live test. The explanation was a guess; the second experiment showed it was
+wrong. Write such guesses down as guesses, so that a later result can correct them.
+
+### Once a fixed rule has failed, stop measuring
+Two conditions failed on what code measures, so grading 24 answers by hand could not change the decision. The work a
+rule saves is part of its value.
+
 ## Feature 6: questions the documents don't answer
 
 ### Measure before you build, and be ready not to build

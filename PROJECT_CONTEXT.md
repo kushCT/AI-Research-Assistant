@@ -437,7 +437,7 @@ Code scores what has an exact answer. Each problem gets a cause, which says what
 
 ### Decision 16: The prompt asks for short claims
 
-A prompt asking for every needed fact, with conditions, was measured blind against the current one and rejected by a rule fixed beforehand (F4-9, `docs/lld/prompt-completeness-experiment.md`).
+A prompt asking for every needed fact, with conditions, was measured blind against the current one and rejected by a rule fixed beforehand (F4-9, `docs/lld/prompt-completeness-experiment.md`). A gentler wording asking only for conditions and exceptions was rejected the same way (F4-10): both made the model leave more questions without a claim.
 
 ## 8. Known Bugs and Limitations
 
@@ -475,7 +475,7 @@ A prompt asking for every needed fact, with conditions, was measured blind again
 19. Languages without spaces: a whole line counts as one word, so `max_words` doesn't limit it (`max_chars` deferred).
 20. Keyword search needs shared words: no synonyms, and "method" doesn't match "methods". A shared word is also not an answer: "battery capacity" finds "System capacity 12.4 kW"; the model has to recognise that, which is tested but not guaranteed (Feature 6).
 21. The search index is rebuilt on every run (1.9 s for 10,000 chunks).
-22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right. Joined quotes are accepted since F5-7, a changed first capital since F5-8. Hyphenated words removed 3 claims, only with the rejected prompt (F4-9).
+22. A verified quote may not support its claim, or only part of it. A real quote can also be rejected (words hyphenated across lines, curly apostrophes). Both happened in Feature 7: one false claim passed; a changed capital and a quote joined from two places removed claims that looked right. Joined quotes are accepted since F5-7, a changed first capital since F5-8. Hyphenated words removed 3 claims with the first rejected prompt (F4-9) and 2 with the second (F4-10), none with the prompt in use.
 23. The model's wording can vary between runs, and it only sees what search found.
 24. On the real PDFs, search missed at least one source for 8 of 12 questions, and none of those answers was complete (Feature 7).
 
@@ -691,12 +691,13 @@ The next change (several quotes per claim) starts with a design for approval; no
 - `SOL-TEST-014`: which search would you trust for an exact code, and why still combine them? (Answered by the assistant; re-check)
 - A quote passes in two parts: what has code proved about its claim, and what must the grader still check?
 - How could we tell whether 8 passages helped a question whose sources were already sent? (Answered by the assistant: repeated runs; re-check)
+- Both prompts that ask for conditions returned nothing for the vague question "evaluation". Why might asking for conditions make a model less willing to answer?
 - Why must the page's word be all lowercase for a capitalised quote to match it? Give a wrong citation the looser rule would allow.
 - (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
 
-The user chooses what is next (the three newly shown claims were graded 2026-12-12: all supported, all complete). Candidates: a gentler prompt wording (only "including any condition or exception that applies"), or words hyphenated across lines if they remove a claim with the current prompt. Embeddings wait for 5 to 10 new questions.
+The user chooses what is next. Recommended: 5 to 10 new questions, written by someone else; they unlock the embeddings comparison and make scores less noisy. Words hyphenated across lines wait until they remove a claim with the current prompt. Prompt wording for completeness was tried twice and rejected (F4-9, F4-10).
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1211,6 +1212,35 @@ Append a short entry after each substantial working session.
 **Next session's first task:** see §11 Immediate next action.
 
 **User approval / feature status:** Docs approved 2026-12-12; merged into `main`.
+
+### 2026-12-12 (second prompt experiment)
+
+**Feature / topic:** A gentler wording: only "including any condition or exception that applies" (F4-10)
+
+**What was completed:**
+- Design approved with a rule fixed in advance, including a new condition against leaving answerable questions empty.
+  45 paid answers with the new wording on the saved passages, compared with the three saved rounds of the current
+  prompt; live tests with the new wording. About $0.019.
+- Result: 7 answerable questions without a claim over three rounds against 3, and 42 of 43 live tests (the same
+  question failed as in F4-9). Rejected without grading, since no grade could change the decision.
+
+**Concepts learned:**
+- Testing the explanation of a failure; stopping once a fixed rule has failed (see LEARNINGS).
+
+**Questions still unresolved:**
+- Why asking for conditions makes the model answer less often (one new exercise in §11).
+
+**Technical decisions made:**
+- F4-10: the prompt stays as it was.
+
+**Files changed:**
+- `docs/lld/prompt-completeness-experiment.md` (§7), `docs/lld/feature-4-answers.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** no code changed. Live, with the new wording: 42 of 43.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** The user accepted the result and kept the prompt; docs approved 2026-12-12 and merged into `main`.
 
 ### Session template
 

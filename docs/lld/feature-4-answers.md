@@ -85,7 +85,8 @@ The API key comes from `OPENAI_API_KEY`. It is not part of the request that `bui
 `--show-prompt` can't print it.
 
 - **The instructions ask for short claims (F4-9, 2026-12-12).** A prompt asking for every needed fact, with conditions,
-  was measured and rejected: [experiment](prompt-completeness-experiment.md).
+  was measured and rejected: [experiment](prompt-completeness-experiment.md). So was a gentler wording that only asks
+  for conditions and exceptions (F4-10, same document, §7).
 
 ## 4. Choosing the model
 
