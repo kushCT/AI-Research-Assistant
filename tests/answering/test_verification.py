@@ -55,7 +55,7 @@ def test_whole_lines_show_what_a_short_quote_left_out():
     "Modules inspected 33",                 # one digit changed
     "Do begin work during rain",            # "not" removed
     "System capacity 32",                   # joined from two places
-    "Do not begin work ... high winds",     # shortened
+    "Do not begin work ... high winds",     # in two parts, but "high winds" is under 3 words
     "Output 5 MW",                          # capitals matter: mega, not milli
     "12.4kW",                               # spacing may differ, but not disappear
     "System capacity 1 2.4 kW",             # ... or appear inside a number
@@ -95,6 +95,70 @@ def test_a_quote_without_exactly_one_place_is_rejected(quote, text):
 
 def test_only_whole_matches_count_as_places():
     assert find_evidence("2.4 kW", "Old 12.4 kW\nNew 2.4 kW") == "New 2.4 kW"
+
+
+# ---- quotes joined from several places on the page ---------------------------------------
+
+PAGE = """\
+Model A: 5 kW
+Model B: 3 kW
+An edit icon appears when you hover.
+You can only use it if the field is editable. The column must match the view.
+If either one is not met, the icon is greyed out.
+Role permissions apply on top of this."""
+LINES = PAGE.split("\n")
+
+
+@pytest.mark.parametrize("quote, first, last", [
+    # two sentences, with one sentence between them on the page
+    ("You can only use it if the field is editable. Role permissions apply on top of this.", 3, 5),
+    # two lines, with two lines between them
+    ("An edit icon appears when you hover.\nIf either one is not met, the icon is greyed out.", 2, 4),
+    # marked as shortened, with "..." or "…"
+    ("You can only use it if the field is editable ... the icon is greyed out.", 3, 4),
+    ("An edit icon appears… The column must match the view.", 2, 3),
+    # three parts
+    ("Model A: 5 kW\nAn edit icon appears when you hover.\nRole permissions apply on top of this.", 0, 5),
+    # four pieces, but the first three are next to each other on the page, so only two parts
+    ("An edit icon appears when you hover. You can only use it if the field is editable. "
+     "The column must match the view. Role permissions apply on top of this.", 2, 5),
+])
+def test_a_quote_in_parts_shows_every_line_from_the_first_part_to_the_last(quote, first, last):
+    # including what the quote skipped: here the condition "If either one is not met"
+    assert find_evidence(quote, PAGE) == "\n".join(LINES[first:last + 1])
+
+
+@pytest.mark.parametrize("quote", [
+    "Model A:\n3 kW",                                          # "3 kW" is under 3 words: a false value
+    "Role permissions apply on top of this. An edit icon appears when you hover.",   # not in page order
+    "You can only use it if the field is editable. You can only use it",           # parts overlap
+    "You can only use it if the field is editable. The icon is red.",               # one part is not there
+    "You can only use it if the field is edit. Role permissions apply on top of this.",  # cuts a word
+    "Model A: 5 kW\nAn edit icon appears when you hover.\nThe column must match the view.\n"
+    "Role permissions apply on top of this.",                                       # 4 parts
+])
+def test_a_quote_in_parts_is_rejected_unless_every_rule_holds(quote):
+    assert find_evidence(quote, PAGE) is None
+
+
+def test_every_part_must_be_on_the_page_exactly_once():
+    page = ("The pump is serviced yearly.\nCheck the seals.\nThe pump is serviced yearly.\nCheck the hoses.\n"
+            "Filters are changed monthly.")
+    assert find_evidence("The pump is serviced yearly. Filters are changed monthly.", page) is None
+
+
+def test_a_quote_found_whole_is_never_treated_as_parts():
+    # the old rule decides first, so everything it accepted is shown exactly as before
+    assert find_evidence("Model A: 5 kW\nModel B: 3 kW", PAGE) == "Model A: 5 kW\nModel B: 3 kW"
+    assert find_evidence("the field is editable. The column", PAGE) == LINES[3]
+
+
+def test_a_claim_with_a_quote_in_parts_is_verified():
+    chunk = make_chunk(PAGE)
+    claim = Claim("Editing needs Data Mapping and role permissions.",
+                  "You can only use it if the field is editable. Role permissions apply on top of this.", chunk)
+    assert verify_answer(Answer((claim,), 0, 0)) == VerifiedAnswer(
+        (VerifiedClaim(claim.text, "\n".join(LINES[3:6]), chunk),), ())
 
 
 # ---- many quotes from the real pages -----------------------------------------------------
