@@ -161,6 +161,35 @@ def test_a_claim_with_a_quote_in_parts_is_verified():
         (VerifiedClaim(claim.text, "\n".join(LINES[3:6]), chunk),), ())
 
 
+# ---- a quote that starts with a capital where the page has none ---------------------------
+
+def test_a_capital_first_letter_is_accepted_where_the_page_word_is_lowercase():
+    # the model started the quote mid-sentence and wrote it like a new sentence
+    page = "Daily checks\nBefore each shift, the operator has to log the tank level."
+    assert find_evidence("The operator has to log the tank level.", page) == "Before each shift, the operator has to log the tank level."
+    assert find_evidence(" The operator", page) == "Before each shift, the operator has to log the tank level."   # leading space, too short for parts
+
+
+@pytest.mark.parametrize("quote, page", [
+    ("MW output", "mW output"),                    # the page word isn't all lowercase: megawatt is not milliwatt
+    ("THE pump is serviced", "the pump is serviced"),  # only the first letter may differ
+    ("The pump", "the pump\nthe pump"),             # two places
+    ("The pump", "The pump\nThe pump\nthe pump"),   # the quote as written is there twice: no lowercase fallback
+    ("the pump", "The pump"),                      # only a capital in the quote, not a lowercase one
+])
+def test_a_changed_first_letter_is_rejected_otherwise(quote, page):
+    assert find_evidence(quote, page) is None
+
+
+def test_a_quote_found_as_written_is_never_looked_up_in_lowercase():
+    assert find_evidence("The pump", "the pump starts\nThe pump stops") == "The pump stops"
+
+
+def test_a_part_of_a_quote_may_also_start_with_a_capital():
+    page = "Check the seals monthly.\nRecords show the pump is serviced yearly."
+    assert find_evidence("Check the seals monthly. The pump is serviced yearly.", page) == page
+
+
 # ---- many quotes from the real pages -----------------------------------------------------
 
 def test_any_passage_of_a_real_page_passes_until_one_digit_or_letter_changes():

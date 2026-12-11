@@ -65,15 +65,34 @@ def find_evidence(quote: str, text: str) -> str | None:
 
 
 def _find_once(quote: str, text: str) -> tuple[int, int] | None:
-    """Where the quote is, if it is there exactly once without cutting a word or number."""
+    """Where the quote is, if it is there exactly once without cutting a word or number.
+
+    Models often start a quote mid-sentence with a capital ("The operator has to" for "…, the operator
+    has to"). Only if the quote as written is nowhere in the text, its first letter may be a capital
+    where the text's word is all lowercase: "MW" (megawatt) never matches "mW" (milliwatt).
+    """
+    places = _places(quote, text)
+    quote = quote.lstrip()
+    if not places and quote[:1].isupper():
+        lowered = quote[0].lower() + quote[1:]
+        places = [place for place in _places(lowered, text) if _word_at(text, place[0]).islower()]
+    return places[0] if len(places) == 1 else None
+
+
+def _places(quote: str, text: str) -> list[tuple[int, int]]:
+    """Every place of the quote that doesn't cut a word or number. Only spacing may differ."""
     words = r"\s+".join(re.escape(word) for word in quote.split())
     if not words:
-        return None
+        return []
     # (?=...) matches without moving forward, so overlapping occurrences are all found.
     places = [match.span(1) for match in re.finditer(f"(?=({words}))", text)]
     units = [match.span() for match in _WORD_OR_NUMBER.finditer(text)]
-    places = [place for place in places if not _cuts_a_unit(place, units)]
-    return places[0] if len(places) == 1 else None
+    return [place for place in places if not _cuts_a_unit(place, units)]
+
+
+def _word_at(text: str, start: int) -> str:
+    match = _WORD_OR_NUMBER.match(text, start)
+    return match.group() if match else ""
 
 
 def _find_parts(quote: str, text: str) -> tuple[int, int] | None:
