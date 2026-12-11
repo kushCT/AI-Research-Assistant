@@ -430,6 +430,10 @@ Code refuses only when search finds nothing. Whether the passages answer the que
 
 Code scores what has an exact answer. Each problem gets a cause, which says what to improve next. Real datasets stay outside the public repository (ARCHITECTURE D14).
 
+### Decision 16: The prompt asks for short claims
+
+A prompt asking for every needed fact, with conditions, was measured blind against the current one and rejected by a rule fixed beforehand (F4-9, `docs/lld/prompt-completeness-experiment.md`).
+
 ## 8. Known Bugs and Limitations
 
 ### Known bugs
@@ -686,7 +690,7 @@ The next change (several quotes per claim) starts with a design for approval; no
 
 ### Immediate next action
 
-The user chooses what is next. Candidates: a prompt asking for every condition and exception (measured before and after), or a changed first capital in quotes. Embeddings wait for 5 to 10 new questions.
+The user chooses what is next. Candidates: a gentler prompt wording (only "including any condition or exception that applies"), or a changed first capital in quotes. Embeddings wait for 5 to 10 new questions.
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1118,6 +1122,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** see §11 Immediate next action.
 
 **User approval / feature status:** Approved 2026-12-12; merged into `main`.
+
+### 2026-12-12 (prompt experiment)
+
+**Feature / topic:** Asking the model for complete answers (F4-9)
+
+**What was completed:**
+- Design approved with a decision rule fixed in advance. 90 paid answers (two prompts, three rounds, same saved passages)
+  and the live tests with the new prompt, about $0.035. The user graded one round of each blind, from one document.
+- Result: 3 complete answers against 2, but more unsupported claims (4 against 3 unsupported or false), more answers left
+  empty, one invalid reply and one failed live test. The prompt was kept unchanged.
+
+**Concepts learned:**
+- Blind grading, fixing all but one variable, instructions that make a model refuse, deciding by a rule set beforehand.
+
+**Questions still unresolved:**
+- Why the new wording made the model return nothing more often (a guess is in the experiment doc).
+
+**Technical decisions made:**
+- F4-9: the prompt stays as it was.
+
+**Files changed:**
+- `docs/lld/prompt-completeness-experiment.md` (new), `docs/lld/feature-4-answers.md`, `LEARNINGS.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** 374 passed. Live, with the new prompt: 42 of 43.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** The user decided to keep the prompt; docs approved 2026-12-12 and merged into `main`.
 
 ### Session template
 

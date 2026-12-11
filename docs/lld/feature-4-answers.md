@@ -84,6 +84,9 @@ claim is true.**
 The API key comes from `OPENAI_API_KEY`. It is not part of the request that `build_request` returns, so
 `--show-prompt` can't print it.
 
+- **The instructions ask for short claims (F4-9, 2026-12-12).** A prompt asking for every needed fact, with conditions,
+  was measured and rejected: [experiment](prompt-completeness-experiment.md).
+
 ## 4. Choosing the model
 
 Compared before implementing, on 24 questions about the sample PDFs: 16 normal questions, 3 bare terms

@@ -89,8 +89,9 @@ pages, and the heading path becomes a separate field that search indexes but nob
 - ~~**Feature 8, search:**~~ Done: 8 passages; embeddings and word forms measured and deferred (see below).
 - ~~**Several quotes per claim:**~~ Done as a Feature 5 follow-up, without a prompt change: code accepts a quote made of up
   to three parts of the page (F5-7).
-- **Ask for every condition and exception:** in the 8-passage run, the model left out facts it had been sent in 4 answers.
-  A prompt change: measure before and after, as in Feature 6.
+- ~~**Ask for every condition and exception:**~~ Measured 2026-12-12 and rejected (F4-9,
+  [experiment](docs/lld/prompt-completeness-experiment.md)): one more complete answer, but more unsupported claims, more
+  questions left unanswered and a failed live test. A gentler wording can be tried the same way.
 - **Quote check:** accept a changed first capital. It can be tried on the saved replies for free.
 - **More questions,** written by someone else, before changing a setting because of these scores.
 

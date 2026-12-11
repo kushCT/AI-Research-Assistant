@@ -353,6 +353,23 @@ keeps the reader from seeing less than the page says.
 Checking parts before the whole quote "survived" the tests. It can't change a result: a part of a quote found once can
 only be inside that one place. When a planted bug survives, first ask whether it can change any output at all.
 
+## Experiment: asking for complete answers (rejected)
+
+### Grade without knowing which version wrote the answer
+Knowing which answer comes from the new prompt invites seeing it as better. Labels assigned at random, revealed only after
+grading, remove that. Style can still give it away, so judge only support and completeness.
+
+### Change one thing, and keep everything else fixed
+Both prompts got the same saved passages. Had search run again, a difference could have come from the passages.
+
+### A stricter instruction can make the model refuse instead of comply
+"A claim for every fact the question needs" produced one better answer and more empty ones: when it couldn't cover every
+part, the model often returned nothing. Instructions interact; read the replies, not only the totals.
+
+### A rule decided beforehand settles a close call
+3 complete answers against 2 felt like progress. The rule, written before any result, also asked for no more unsupported
+claims and passing live tests; the new prompt failed both, so it wasn't kept.
+
 ## Feature 6: questions the documents don't answer
 
 ### Measure before you build, and be ready not to build
