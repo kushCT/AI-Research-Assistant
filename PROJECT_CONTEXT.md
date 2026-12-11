@@ -691,13 +691,14 @@ The next change (several quotes per claim) starts with a design for approval; no
 - `SOL-TEST-014`: which search would you trust for an exact code, and why still combine them? (Answered by the assistant; re-check)
 - A quote passes in two parts: what has code proved about its claim, and what must the grader still check?
 - How could we tell whether 8 passages helped a question whose sources were already sent? (Answered by the assistant: repeated runs; re-check)
+- Why would questions written with the PDF open make keyword search look better than it is?
 - Both prompts that ask for conditions returned nothing for the vague question "evaluation". Why might asking for conditions make a model less willing to answer?
 - Why must the page's word be all lowercase for a capitalised quote to match it? Give a wrong citation the looser rule would allow.
 - (Answered by the assistant in 7c; re-check) A quote is real and on the cited page, yet the claim is false. What does the quote check prove?
 
 ### Immediate next action
 
-The user chooses what is next. Recommended: 5 to 10 new questions, written by someone else; they unlock the embeddings comparison and make scores less noisy. Words hyphenated across lines wait until they remove a claim with the current prompt. Prompt wording for completeness was tried twice and rejected (F4-9, F4-10).
+Held-out questions, step 2: someone writes 10 questions in `evaluation-holdout/questions-template.md` (outside the repo) following `docs/evaluation-questions.md`; the writer is not chosen yet. Then step 3: the assistant converts them word for word and checks them with `load_dataset` (free); step 4: a baseline run (~$0.004) graded blind. The embeddings rule is already fixed (Feature 8 §6). Words hyphenated across lines wait until they remove a claim with the current prompt. Prompt wording for completeness was tried twice and rejected (F4-9, F4-10).
 
 ## 12. Instructions for New ChatGPT Conversations
 
@@ -1241,6 +1242,34 @@ Append a short entry after each substantial working session.
 **Next session's first task:** see §11 Immediate next action.
 
 **User approval / feature status:** The user accepted the result and kept the prompt; docs approved 2026-12-12 and merged into `main`.
+
+### 2026-12-12 (held-out questions)
+
+**Feature / topic:** New evaluation questions that nothing is tuned on
+
+**What was completed:**
+- Design approved: 10 held-out questions in a separate private folder (no code change), 4 direct, 2 scenario,
+  2 across documents, 2 not answered; written from a real task with the documents closed; not by the assistant.
+- Step 1: a writing guide (`docs/evaluation-questions.md`, invented examples only), a template and README in the
+  private folder, and the embeddings decision rule recorded before any question exists (Feature 8 §6).
+
+**Concepts learned:**
+- Held-out data; how question wording can favour keyword search; fixing a decision rule before the data exists.
+
+**Questions still unresolved:**
+- Who writes the questions. One new exercise in §11.
+
+**Technical decisions made:**
+- Embeddings only if at least 2 of 10 held-out questions gain every source sent and none loses one.
+
+**Files changed:**
+- `docs/evaluation-questions.md` (new), `docs/lld/feature-8-search.md`, `TODO.md`, `PROJECT_CONTEXT.md`
+
+**Tests run and results:** no code changed. No paid calls.
+
+**Next session's first task:** see §11 Immediate next action.
+
+**User approval / feature status:** Step 1 and this entry approved 2026-12-12; merged into `main`. Steps 2–4 wait for the questions.
 
 ### Session template
 
